@@ -182,9 +182,13 @@ class PaymentStateMachineTest {
 
   private static void applyTransition(Payment payment, PaymentStatus target) {
     switch (target) {
-      case INITIATED ->
-          PaymentStateFactory.fromStatus(payment.getStatus())
-              .holdFunds(payment, "HOLD-ERR", "ILLEGAL_TO_INITIATED");
+      case INITIATED -> {
+        if (!PaymentStateFactory.fromStatus(payment.getStatus())
+            .allowedTargets()
+            .contains(PaymentStatus.INITIATED)) {
+          throw new InvalidPaymentStateTransitionException(payment.getStatus(), target);
+        }
+      }
       case FUNDS_HELD -> payment.holdFunds("HOLD-2", "TEST_HOLD");
       case REJECTED -> payment.reject("TEST_REASON", "Rejected in test", "TEST_REJECT");
       case SENT_TO_BILLER -> payment.sendToBiller("TEST_SEND");
@@ -192,9 +196,6 @@ class PaymentStateMachineTest {
       case FAILED -> payment.fail("BILLER_REFUSED", "Refused in test", "E01", "TEST_FAIL");
       case UNKNOWN -> payment.markUnknown("Timeout in test", "TEST_TIMEOUT");
       case REFUNDED -> payment.refund("TEST_REFUND");
-    }
-    if (target == PaymentStatus.INITIATED) {
-      throw new InvalidPaymentStateTransitionException(payment.getStatus(), target);
     }
   }
 }

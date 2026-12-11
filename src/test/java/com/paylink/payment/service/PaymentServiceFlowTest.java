@@ -33,6 +33,7 @@ import com.paylink.payment.repository.PaymentRepository;
 import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -70,6 +71,9 @@ class PaymentServiceFlowTest {
     lenient()
         .when(persistenceService.save(any()))
         .thenAnswer(invocation -> invocation.getArgument(0));
+    lenient()
+        .when(persistenceService.executeInTransaction(any()))
+        .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(0)).get());
   }
 
   @Test
@@ -166,8 +170,8 @@ class PaymentServiceFlowTest {
   }
 
   @Test
-  @DisplayName("Biller refusal transitions SentToBiller -> Failed -> Refunded and releases hold")
-  void shouldFailAndReleaseHoldWhenBillerRefuses() {
+  @DisplayName("Biller refusal transitions SentToBiller -> Failed without auto-refunding in Part 1")
+  void shouldFailWithoutAutoRefundingWhenBillerRefuses() {
     CreatePaymentRequest request =
         new CreatePaymentRequest(
             "idem-refused-1",
@@ -188,14 +192,69 @@ class PaymentServiceFlowTest {
 
     PaymentResponse response = paymentService.createPayment(request);
 
-    assertThat(response.status()).isEqualTo(PaymentStatus.REFUNDED);
+    assertThat(response.status()).isEqualTo(PaymentStatus.FAILED);
     assertThat(response.reasonCode()).isEqualTo("BILLER_REFUSED");
+    verify(walletPort, never()).releaseHold(any());
+    verify(walletPort, never()).captureHold(any());
+  }
+
+  @Test
+  @DisplayName(
+      "Modular hold release transitions Failed -> Refunded and calls WalletPort.releaseHold")
+  void shouldReleaseHoldAndTransitionFailedToRefunded() {
+    Payment failedPayment =
+        Payment.initiate(
+            "PAY-FAIL-1",
+            "idem-fail-1",
+            "hash-fail-1",
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "AQUACO",
+            "WATER_BILL",
+            "ACC-77",
+            new BigDecimal("120.00"),
+            new BigDecimal("0.00"));
+    failedPayment.holdFunds("HOLD-AQUA-1", "WALLET_HOLD_CONFIRMED");
+    failedPayment.sendToBiller("BILLER_DISPATCHED");
+    failedPayment.fail("BILLER_REFUSED", "Amount exceeds bill balance", "E_OVER", "BILLER_REFUSED");
+
+    when(paymentRepository.findById(failedPayment.getId())).thenReturn(Optional.of(failedPayment));
+
+    PaymentResponse response =
+        paymentService.releaseHoldForFailedPayment(failedPayment.getId(), "HOLD_RELEASED");
+
+    assertThat(response.status()).isEqualTo(PaymentStatus.REFUNDED);
 
     ArgumentCaptor<ReleaseHoldCommand> releaseCaptor =
         ArgumentCaptor.forClass(ReleaseHoldCommand.class);
     verify(walletPort).releaseHold(releaseCaptor.capture());
     assertThat(releaseCaptor.getValue().holdReference()).isEqualTo("HOLD-AQUA-1");
     assertThat(releaseCaptor.getValue().amount()).isEqualByComparingTo("120.00");
+  }
+
+  @Test
+  @DisplayName("Biller exception/timeout transitions SentToBiller -> Unknown without auto-refund")
+  void shouldTransitionToUnknownWhenBillerThrowsRuntimeException() {
+    CreatePaymentRequest request =
+        new CreatePaymentRequest(
+            "idem-timeout-ex-1",
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "ELECTROCO",
+            "ELECTRICITY_BILL",
+            "MTR-999",
+            new BigDecimal("200.00"));
+
+    when(paymentRepository.findByIdempotencyKey("idem-timeout-ex-1")).thenReturn(Optional.empty());
+    when(walletPort.holdFunds(any(HoldFundsCommand.class)))
+        .thenReturn(new HoldFundsResult(true, "HOLD-EXC-1", null, null));
+    when(billerPort.submitPayment(any(BillerPaymentCommand.class)))
+        .thenThrow(new IllegalStateException("Read timed out"));
+
+    PaymentResponse response = paymentService.createPayment(request);
+
+    assertThat(response.status()).isEqualTo(PaymentStatus.UNKNOWN);
+    verify(walletPort, never()).releaseHold(any());
     verify(walletPort, never()).captureHold(any());
   }
 
