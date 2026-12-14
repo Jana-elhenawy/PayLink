@@ -14,6 +14,7 @@ import com.paylink.payment.dto.PaymentStateTransitionDto;
 import com.paylink.payment.dto.PaymentStatusResponse;
 import com.paylink.payment.exception.IdempotencyKeyReusedException;
 import com.paylink.payment.exception.PaymentNotFoundException;
+import com.paylink.payment.exception.PaymentRejectedException;
 import com.paylink.payment.model.PaymentStatus;
 import com.paylink.payment.service.PaymentService;
 import java.math.BigDecimal;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -213,5 +215,58 @@ class PaymentControllerTest {
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("PAYMENT_NOT_FOUND"))
         .andExpect(jsonPath("$.status").value(404));
+  }
+
+  @Test
+  @DisplayName("POST /api/v1/payments maps a blocked-account rejection to 403")
+  void shouldMapBlockedAccountTo403() throws Exception {
+    when(paymentService.createPayment(any()))
+        .thenThrow(
+            new PaymentRejectedException(
+                "ACCOUNT_BLOCKED", "Account is temporarily blocked", HttpStatus.FORBIDDEN));
+
+    mockMvc
+        .perform(
+            post("/api/v1/payments")
+                .header("Idempotency-Key", "blocked-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(paymentRequestBody()))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCOUNT_BLOCKED"))
+        .andExpect(jsonPath("$.status").value(403));
+  }
+
+  @Test
+  @DisplayName("POST /api/v1/payments maps a velocity rejection to 429")
+  void shouldMapVelocityRejectionTo429() throws Exception {
+    when(paymentService.createPayment(any()))
+        .thenThrow(
+            new PaymentRejectedException(
+                "VELOCITY_LIMIT_EXCEEDED",
+                "Too many payment attempts",
+                HttpStatus.TOO_MANY_REQUESTS));
+
+    mockMvc
+        .perform(
+            post("/api/v1/payments")
+                .header("Idempotency-Key", "velocity-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(paymentRequestBody()))
+        .andExpect(status().isTooManyRequests())
+        .andExpect(jsonPath("$.code").value("VELOCITY_LIMIT_EXCEEDED"))
+        .andExpect(jsonPath("$.status").value(429));
+  }
+
+  private static String paymentRequestBody() {
+    return """
+        {
+          "userId": 1,
+          "walletId": 10,
+          "billerCode": "ELECTROCO",
+          "serviceCode": "ELECTRICITY_BILL",
+          "accountIdentifier": "MTR-123",
+          "amount": 100.00
+        }
+        """;
   }
 }
