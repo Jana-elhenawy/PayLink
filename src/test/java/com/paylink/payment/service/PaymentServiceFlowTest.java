@@ -11,12 +11,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.paylink.payment.commission.service.AgentCommissionService;
 import com.paylink.payment.dto.BillInquiryRequest;
 import com.paylink.payment.dto.BillInquiryResponse;
 import com.paylink.payment.dto.CreatePaymentRequest;
 import com.paylink.payment.dto.PaymentResponse;
 import com.paylink.payment.dto.PaymentStatusResponse;
 import com.paylink.payment.exception.PaymentNotFoundException;
+import com.paylink.payment.fraud.PaymentValidationChain;
 import com.paylink.payment.model.Payment;
 import com.paylink.payment.model.PaymentStatus;
 import com.paylink.payment.port.BillerPort;
@@ -29,6 +31,7 @@ import com.paylink.payment.port.FeeCalculationPort;
 import com.paylink.payment.port.WalletPort;
 import com.paylink.payment.port.WalletPort.HoldFundsResult;
 import com.paylink.payment.repository.PaymentRepository;
+import com.paylink.payment.usage.service.DailyUsageService;
 import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -49,6 +52,9 @@ class PaymentServiceFlowTest {
   @Mock private PaymentPersistenceService persistenceService;
   @Mock private WalletPort walletPort;
   @Mock private BillerPort billerPort;
+  @Mock private PaymentValidationChain validationChain;
+  @Mock private AgentCommissionService agentCommissionService;
+  @Mock private DailyUsageService dailyUsageService;
 
   private FeeCalculationPort stubFeeCalculationPort;
   private PaymentService paymentService;
@@ -63,6 +69,9 @@ class PaymentServiceFlowTest {
             walletPort,
             billerPort,
             stubFeeCalculationPort,
+            validationChain,
+            agentCommissionService,
+            dailyUsageService,
             new RequestHashCalculator());
 
     AtomicInteger idSequence = new AtomicInteger(100);

@@ -40,9 +40,7 @@ class VelocityFraudHandlerTest {
   void setUp() {
     handler =
         new VelocityFraudHandler(
-            paymentRepository,
-            velocityBlockRepository,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            paymentRepository, velocityBlockRepository, Clock.fixed(NOW, ZoneOffset.UTC));
   }
 
   @Test

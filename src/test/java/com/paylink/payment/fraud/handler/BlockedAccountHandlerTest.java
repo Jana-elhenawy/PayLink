@@ -41,9 +41,7 @@ class BlockedAccountHandlerTest {
   void setUp() {
     handler =
         new BlockedAccountHandler(
-            accountProfilePort,
-            velocityBlockRepository,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            accountProfilePort, velocityBlockRepository, Clock.fixed(NOW, ZoneOffset.UTC));
     lenient()
         .when(
             velocityBlockRepository.findFirstByUserIdAndBlockedUntilAfterOrderByBlockedUntilDesc(
@@ -70,8 +68,7 @@ class BlockedAccountHandlerTest {
   @DisplayName("An account with a future blockedUntil is rejected")
   void shouldRejectAccountWithActiveBlockedUntil() {
     when(accountProfilePort.getProfile(USER_ID))
-        .thenReturn(
-            new AccountProfile(false, NOW.plusSeconds(600), AccountTier.VERIFIED));
+        .thenReturn(new AccountProfile(false, NOW.plusSeconds(600), AccountTier.VERIFIED));
 
     assertThatThrownBy(() -> handler.validate(context()))
         .isInstanceOfSatisfying(
@@ -93,12 +90,12 @@ class BlockedAccountHandlerTest {
   void shouldRejectActiveVelocityBlock() {
     when(accountProfilePort.getProfile(USER_ID))
         .thenReturn(new AccountProfile(false, null, AccountTier.BASIC));
-    when(
-            velocityBlockRepository.findFirstByUserIdAndBlockedUntilAfterOrderByBlockedUntilDesc(
-                eq(USER_ID), any(Instant.class)))
+    when(velocityBlockRepository.findFirstByUserIdAndBlockedUntilAfterOrderByBlockedUntilDesc(
+            eq(USER_ID), any(Instant.class)))
         .thenReturn(
             Optional.of(
-                VelocityBlock.create(USER_ID, NOW.plusSeconds(600), "VELOCITY_LIMIT_EXCEEDED", NOW)));
+                VelocityBlock.create(
+                    USER_ID, NOW.plusSeconds(600), "VELOCITY_LIMIT_EXCEEDED", NOW)));
 
     assertThatThrownBy(() -> handler.validate(context()))
         .isInstanceOfSatisfying(

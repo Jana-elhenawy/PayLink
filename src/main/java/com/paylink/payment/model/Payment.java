@@ -58,6 +58,12 @@ public class Payment {
   @Column(name = "wallet_id", nullable = false, updatable = false)
   private Integer walletId;
 
+  @Column(name = "agent_id", updatable = false)
+  private Integer agentId;
+
+  @Column(name = "agent_wallet_id", updatable = false)
+  private Integer agentWalletId;
+
   @Column(name = "biller_code", nullable = false, length = 50, updatable = false)
   private String billerCode;
 
@@ -128,13 +134,17 @@ public class Payment {
       String serviceCode,
       String accountIdentifier,
       BigDecimal billAmount,
-      BigDecimal feeAmount) {
+      BigDecimal feeAmount,
+      Integer agentId,
+      Integer agentWalletId) {
     Instant now = Instant.now();
     this.reference = requireNonBlank(reference, "reference");
     this.idempotencyKey = requireNonBlank(idempotencyKey, "idempotencyKey");
     this.requestHash = requireNonBlank(requestHash, "requestHash");
     this.userId = Objects.requireNonNull(userId, "userId must not be null");
     this.walletId = Objects.requireNonNull(walletId, "walletId must not be null");
+    this.agentId = agentId;
+    this.agentWalletId = agentWalletId;
     this.billerCode = requireNonBlank(billerCode, "billerCode");
     this.serviceCode = requireNonBlank(serviceCode, "serviceCode");
     this.accountIdentifier = requireNonBlank(accountIdentifier, "accountIdentifier");
@@ -162,6 +172,35 @@ public class Payment {
       String accountIdentifier,
       BigDecimal billAmount,
       BigDecimal feeAmount) {
+    return initiate(
+        reference,
+        idempotencyKey,
+        requestHash,
+        userId,
+        walletId,
+        billerCode,
+        serviceCode,
+        accountIdentifier,
+        billAmount,
+        feeAmount,
+        null,
+        null);
+  }
+
+  /** Creates a new payment with optional agent attribution. */
+  public static Payment initiate(
+      String reference,
+      String idempotencyKey,
+      String requestHash,
+      Integer userId,
+      Integer walletId,
+      String billerCode,
+      String serviceCode,
+      String accountIdentifier,
+      BigDecimal billAmount,
+      BigDecimal feeAmount,
+      Integer agentId,
+      Integer agentWalletId) {
     return new Payment(
         reference,
         idempotencyKey,
@@ -172,7 +211,9 @@ public class Payment {
         serviceCode,
         accountIdentifier,
         billAmount,
-        feeAmount);
+        feeAmount,
+        agentId,
+        agentWalletId);
   }
 
   public void holdFunds(String holdReference, String trigger) {
@@ -309,6 +350,14 @@ public class Payment {
 
   public Integer getWalletId() {
     return walletId;
+  }
+
+  public Integer getAgentId() {
+    return agentId;
+  }
+
+  public Integer getAgentWalletId() {
+    return agentWalletId;
   }
 
   public String getBillerCode() {

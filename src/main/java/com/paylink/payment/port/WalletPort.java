@@ -15,6 +15,16 @@ public interface WalletPort {
 
   void releaseHold(Integer paymentId);
 
+  /**
+   * Optional agent-wallet credit hook.
+   *
+   * <p>Default no-op keeps Part 1 wallet implementations and tests source-compatible until Jana's
+   * module exposes agent wallets.
+   */
+  default void creditAgentCommission(Integer agentWalletId, Integer paymentId, BigDecimal amount) {
+    // Optional capability; wallet modules without agent wallets can safely ignore it.
+  }
+
   record HoldFundsResult(
       boolean success, String holdReference, String failureReasonCode, String failureMessage) {}
 }

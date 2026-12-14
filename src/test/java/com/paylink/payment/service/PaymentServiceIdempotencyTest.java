@@ -9,16 +9,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.paylink.payment.commission.service.AgentCommissionService;
 import com.paylink.payment.dto.CreatePaymentRequest;
 import com.paylink.payment.dto.PaymentResponse;
 import com.paylink.payment.exception.IdempotencyKeyRequiredException;
 import com.paylink.payment.exception.IdempotencyKeyReusedException;
+import com.paylink.payment.fraud.PaymentValidationChain;
 import com.paylink.payment.model.Payment;
 import com.paylink.payment.model.PaymentStatus;
 import com.paylink.payment.port.BillerPort;
 import com.paylink.payment.port.FeeCalculationPort;
 import com.paylink.payment.port.WalletPort;
 import com.paylink.payment.repository.PaymentRepository;
+import com.paylink.payment.usage.service.DailyUsageService;
 import java.math.BigDecimal;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +40,9 @@ class PaymentServiceIdempotencyTest {
   @Mock private WalletPort walletPort;
   @Mock private BillerPort billerPort;
   @Mock private FeeCalculationPort feeCalculationPort;
+  @Mock private PaymentValidationChain validationChain;
+  @Mock private AgentCommissionService agentCommissionService;
+  @Mock private DailyUsageService dailyUsageService;
 
   private RequestHashCalculator requestHashCalculator;
   private PaymentService paymentService;
@@ -51,6 +57,9 @@ class PaymentServiceIdempotencyTest {
             walletPort,
             billerPort,
             feeCalculationPort,
+            validationChain,
+            agentCommissionService,
+            dailyUsageService,
             requestHashCalculator);
     lenient()
         .when(feeCalculationPort.calculateFee(any(), any(), any()))

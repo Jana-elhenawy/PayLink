@@ -37,9 +37,7 @@ class ServiceFeeCalculationServiceTest {
             new BillerCategoryResolver(),
             promotionRepository,
             Clock.fixed(NOW, ZoneOffset.UTC));
-    lenient()
-        .when(promotionRepository.findByBillerCodeAndActiveTrue(any()))
-        .thenReturn(List.of());
+    lenient().when(promotionRepository.findByBillerCodeAndActiveTrue(any())).thenReturn(List.of());
   }
 
   @Test

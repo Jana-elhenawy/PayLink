@@ -31,8 +31,7 @@ class PaymentValidationChainTest {
         .when(first)
         .validate(context);
 
-    assertThatThrownBy(() -> chain.validate(context))
-        .isInstanceOf(PaymentRejectedException.class);
+    assertThatThrownBy(() -> chain.validate(context)).isInstanceOf(PaymentRejectedException.class);
 
     InOrder order = inOrder(first, second);
     order.verify(first).validate(context);

@@ -31,6 +31,12 @@ public class RequestHashCalculator {
             normalizeText(request.accountIdentifier()),
             normalizedAmount.toPlainString());
 
+    // Preserve Part 1 hashes for non-agent payments while binding agent attribution to the
+    // idempotency fingerprint when it is present.
+    if (request.agentId() != null || request.agentWalletId() != null) {
+      canonicalPayload = canonicalPayload + "|" + request.agentId() + "|" + request.agentWalletId();
+    }
+
     try {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
       byte[] hashedBytes = digest.digest(canonicalPayload.getBytes(StandardCharsets.UTF_8));

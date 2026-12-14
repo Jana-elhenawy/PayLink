@@ -1,5 +1,6 @@
 package com.paylink.payment.service;
 
+import com.paylink.payment.commission.service.AgentCommissionService;
 import com.paylink.payment.dto.BillInquiryRequest;
 import com.paylink.payment.dto.BillInquiryResponse;
 import com.paylink.payment.dto.CreatePaymentRequest;
@@ -11,6 +12,9 @@ import com.paylink.payment.exception.IdempotencyKeyRequiredException;
 import com.paylink.payment.exception.IdempotencyKeyReusedException;
 import com.paylink.payment.exception.InvalidPaymentRequestException;
 import com.paylink.payment.exception.PaymentNotFoundException;
+import com.paylink.payment.exception.PaymentRejectedException;
+import com.paylink.payment.fraud.PaymentValidationChain;
+import com.paylink.payment.fraud.PaymentValidationContext;
 import com.paylink.payment.model.Payment;
 import com.paylink.payment.model.PaymentStateTransition;
 import com.paylink.payment.port.BillerPort;
@@ -23,6 +27,7 @@ import com.paylink.payment.port.FeeCalculationPort;
 import com.paylink.payment.port.WalletPort;
 import com.paylink.payment.port.WalletPort.HoldFundsResult;
 import com.paylink.payment.repository.PaymentRepository;
+import com.paylink.payment.usage.service.DailyUsageService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
@@ -51,6 +56,9 @@ public class PaymentService {
   private final WalletPort walletPort;
   private final BillerPort billerPort;
   private final FeeCalculationPort feeCalculationPort;
+  private final PaymentValidationChain validationChain;
+  private final AgentCommissionService agentCommissionService;
+  private final DailyUsageService dailyUsageService;
   private final RequestHashCalculator requestHashCalculator;
 
   public PaymentService(
@@ -59,12 +67,18 @@ public class PaymentService {
       WalletPort walletPort,
       BillerPort billerPort,
       FeeCalculationPort feeCalculationPort,
+      PaymentValidationChain validationChain,
+      AgentCommissionService agentCommissionService,
+      DailyUsageService dailyUsageService,
       RequestHashCalculator requestHashCalculator) {
     this.paymentRepository = paymentRepository;
     this.persistenceService = persistenceService;
     this.walletPort = walletPort;
     this.billerPort = billerPort;
     this.feeCalculationPort = feeCalculationPort;
+    this.validationChain = validationChain;
+    this.agentCommissionService = agentCommissionService;
+    this.dailyUsageService = dailyUsageService;
     this.requestHashCalculator = requestHashCalculator;
   }
 
@@ -158,7 +172,9 @@ public class PaymentService {
             request.serviceCode(),
             request.accountIdentifier(),
             billAmount,
-            feeAmount);
+            feeAmount,
+            request.agentId(),
+            request.agentWalletId());
 
     Payment persisted;
     try {
@@ -221,12 +237,23 @@ public class PaymentService {
                   .findById(paymentId)
                   .orElseThrow(() -> new PaymentNotFoundException(String.valueOf(paymentId)));
           walletPort.releaseHold(payment.getId());
+          dailyUsageService.recordReleased(payment.getUserId(), payment.getBillAmount());
           payment.refund(trigger != null ? trigger : "HOLD_RELEASED");
           return toPaymentResponse(persistenceService.save(payment));
         });
   }
 
   private PaymentResponse processInitiatedPayment(Payment payment) {
+    try {
+      validationChain.validate(
+          new PaymentValidationContext(
+              payment.getUserId(), payment.getWalletId(), payment.getBillAmount()));
+    } catch (PaymentRejectedException ex) {
+      payment.reject(ex.getCode(), ex.getMessage(), "FINANCIAL_CONTROL_REJECTED");
+      persistenceService.save(payment);
+      throw ex;
+    }
+
     HoldFundsResult holdResult =
         walletPort.holdFunds(payment.getWalletId(), payment.getId(), payment.getTotalAmount());
 
@@ -248,7 +275,9 @@ public class PaymentService {
             () -> {
               payment.holdFunds(holdResult.holdReference(), "WALLET_HOLD_CONFIRMED");
               payment.sendToBiller("BILLER_DISPATCHED");
-              return persistenceService.save(payment);
+              Payment saved = persistenceService.save(payment);
+              dailyUsageService.recordHeld(payment.getUserId(), payment.getBillAmount());
+              return saved;
             });
 
     BillerPaymentResult billerResult = dispatchToBillerSafely(sentPayment);
@@ -287,7 +316,9 @@ public class PaymentService {
               () -> {
                 walletPort.captureHold(payment.getId());
                 payment.complete(billerResult.billerTransactionReference(), "BILLER_CONFIRMED");
-                return toPaymentResponse(persistenceService.save(payment));
+                Payment saved = persistenceService.save(payment);
+                agentCommissionService.creditOnCompletion(saved);
+                return toPaymentResponse(saved);
               });
       case ACCEPTED -> toPaymentResponse(payment);
       case REFUSED ->
@@ -343,6 +374,8 @@ public class PaymentService {
         payment.getIdempotencyKey(),
         payment.getUserId(),
         payment.getWalletId(),
+        payment.getAgentId(),
+        payment.getAgentWalletId(),
         payment.getBillerCode(),
         payment.getServiceCode(),
         payment.getAccountIdentifier(),

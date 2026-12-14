@@ -107,8 +107,7 @@ class PaymentServiceFinancialControlsTest {
                 true,
                 null,
                 null));
-    when(feeCalculationPort.calculateFee(
-            "ELECTROCO", "ELECTRICITY_BILL", new BigDecimal("350.00")))
+    when(feeCalculationPort.calculateFee("ELECTROCO", "ELECTRICITY_BILL", new BigDecimal("350.00")))
         .thenReturn(new BigDecimal("2.50"));
 
     BillInquiryResponse response =
@@ -175,7 +174,8 @@ class PaymentServiceFinancialControlsTest {
   }
 
   @Test
-  @DisplayName("A rejected validation transitions to REJECTED without holding funds or calling biller")
+  @DisplayName(
+      "A rejected validation transitions to REJECTED without holding funds or calling biller")
   void shouldRejectPaymentWhenValidationFails() {
     CreatePaymentRequest request =
         new CreatePaymentRequest(

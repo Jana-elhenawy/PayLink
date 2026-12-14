@@ -54,8 +54,7 @@ class AgentCommissionServiceTest {
     assertThat(captor.getValue().getAgentWalletId()).isEqualTo(AGENT_WALLET_ID);
     assertThat(captor.getValue().getServiceFeeAmount()).isEqualByComparingTo("2.50");
     assertThat(captor.getValue().getCommissionAmount()).isEqualByComparingTo("1.00");
-    verify(walletPort)
-        .creditAgentCommission(AGENT_WALLET_ID, PAYMENT_ID, new BigDecimal("1.00"));
+    verify(walletPort).creditAgentCommission(AGENT_WALLET_ID, PAYMENT_ID, new BigDecimal("1.00"));
   }
 
   @Test
@@ -68,8 +67,7 @@ class AgentCommissionServiceTest {
     ArgumentCaptor<AgentCommission> captor = ArgumentCaptor.forClass(AgentCommission.class);
     verify(repository).save(captor.capture());
     assertThat(captor.getValue().getCommissionAmount()).isEqualByComparingTo("0.74");
-    verify(walletPort)
-        .creditAgentCommission(AGENT_WALLET_ID, PAYMENT_ID, new BigDecimal("0.74"));
+    verify(walletPort).creditAgentCommission(AGENT_WALLET_ID, PAYMENT_ID, new BigDecimal("0.74"));
   }
 
   @Test
