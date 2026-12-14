@@ -10,4 +10,4 @@ public record BillInquiryRequest(
     @NotBlank String billerCode,
     @NotBlank String serviceCode,
     @NotBlank String accountIdentifier,
-    @DecimalMin("0.01") @Digits(integer = 17, fraction = 2) BigDecimal amount) {}
+    @DecimalMin("0.01") @Digits(integer = 16, fraction = 2) BigDecimal amount) {}

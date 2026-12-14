@@ -21,10 +21,7 @@ import com.paylink.payment.port.BillerPort.BillerPaymentCommand;
 import com.paylink.payment.port.BillerPort.BillerPaymentResult;
 import com.paylink.payment.port.FeeCalculationPort;
 import com.paylink.payment.port.WalletPort;
-import com.paylink.payment.port.WalletPort.CaptureHoldCommand;
-import com.paylink.payment.port.WalletPort.HoldFundsCommand;
 import com.paylink.payment.port.WalletPort.HoldFundsResult;
-import com.paylink.payment.port.WalletPort.ReleaseHoldCommand;
 import com.paylink.payment.repository.PaymentRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -176,7 +173,7 @@ public class PaymentService {
   }
 
   @Transactional(readOnly = true)
-  public PaymentResponse getPaymentById(UUID id) {
+  public PaymentResponse getPaymentById(Integer id) {
     Payment payment =
         paymentRepository
             .findById(id)
@@ -194,7 +191,7 @@ public class PaymentService {
   }
 
   @Transactional(readOnly = true)
-  public PaymentStatusResponse getPaymentStatusById(UUID id) {
+  public PaymentStatusResponse getPaymentStatusById(Integer id) {
     Payment payment =
         paymentRepository
             .findById(id)
@@ -216,20 +213,14 @@ public class PaymentService {
    * (Refund Management) or asynchronous refusal handlers can release held funds without coupling
    * refund execution directly into initial payment creation.
    */
-  public PaymentResponse releaseHoldForFailedPayment(UUID paymentId, String trigger) {
+  public PaymentResponse releaseHoldForFailedPayment(Integer paymentId, String trigger) {
     return persistenceService.executeInTransaction(
         () -> {
           Payment payment =
               paymentRepository
                   .findById(paymentId)
                   .orElseThrow(() -> new PaymentNotFoundException(String.valueOf(paymentId)));
-          walletPort.releaseHold(
-              new ReleaseHoldCommand(
-                  payment.getWalletId(),
-                  payment.getReference(),
-                  payment.getHoldReference(),
-                  payment.getTotalAmount(),
-                  payment.getReasonMessage()));
+          walletPort.releaseHold(payment.getId());
           payment.refund(trigger != null ? trigger : "HOLD_RELEASED");
           return toPaymentResponse(persistenceService.save(payment));
         });
@@ -237,9 +228,7 @@ public class PaymentService {
 
   private PaymentResponse processInitiatedPayment(Payment payment) {
     HoldFundsResult holdResult =
-        walletPort.holdFunds(
-            new HoldFundsCommand(
-                payment.getWalletId(), payment.getReference(), payment.getTotalAmount()));
+        walletPort.holdFunds(payment.getWalletId(), payment.getId(), payment.getTotalAmount());
 
     if (holdResult == null || !holdResult.success()) {
       String reasonCode =
@@ -296,12 +285,7 @@ public class PaymentService {
       case CONFIRMED ->
           persistenceService.executeInTransaction(
               () -> {
-                walletPort.captureHold(
-                    new CaptureHoldCommand(
-                        payment.getWalletId(),
-                        payment.getReference(),
-                        payment.getHoldReference(),
-                        payment.getTotalAmount()));
+                walletPort.captureHold(payment.getId());
                 payment.complete(billerResult.billerTransactionReference(), "BILLER_CONFIRMED");
                 return toPaymentResponse(persistenceService.save(payment));
               });

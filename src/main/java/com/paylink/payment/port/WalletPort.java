@@ -1,7 +1,6 @@
 package com.paylink.payment.port;
 
 import java.math.BigDecimal;
-import java.util.UUID;
 
 /**
  * Integration boundary for Jana's Wallet module.
@@ -10,24 +9,12 @@ import java.util.UUID;
  */
 public interface WalletPort {
 
-  HoldFundsResult holdFunds(HoldFundsCommand command);
+  HoldFundsResult holdFunds(Integer walletId, Integer paymentId, BigDecimal amount);
 
-  void captureHold(CaptureHoldCommand command);
+  void captureHold(Integer paymentId);
 
-  void releaseHold(ReleaseHoldCommand command);
-
-  record HoldFundsCommand(UUID walletId, String paymentReference, BigDecimal amount) {}
+  void releaseHold(Integer paymentId);
 
   record HoldFundsResult(
       boolean success, String holdReference, String failureReasonCode, String failureMessage) {}
-
-  record CaptureHoldCommand(
-      UUID walletId, String paymentReference, String holdReference, BigDecimal amount) {}
-
-  record ReleaseHoldCommand(
-      UUID walletId,
-      String paymentReference,
-      String holdReference,
-      BigDecimal amount,
-      String reason) {}
 }

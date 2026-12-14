@@ -10,6 +10,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
@@ -23,7 +25,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 
 /** Core payment aggregate enforcing monetary precision and lifecycle state transitions. */
 @Entity
@@ -38,8 +39,9 @@ public class Payment {
   private static final int MONETARY_SCALE = 2;
 
   @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
   @Column(name = "id", nullable = false, updatable = false)
-  private UUID id;
+  private Integer id;
 
   @Column(name = "reference", nullable = false, length = 64, updatable = false)
   private String reference;
@@ -51,10 +53,10 @@ public class Payment {
   private String requestHash;
 
   @Column(name = "user_id", nullable = false, updatable = false)
-  private UUID userId;
+  private Integer userId;
 
   @Column(name = "wallet_id", nullable = false, updatable = false)
-  private UUID walletId;
+  private Integer walletId;
 
   @Column(name = "biller_code", nullable = false, length = 50, updatable = false)
   private String billerCode;
@@ -65,13 +67,13 @@ public class Payment {
   @Column(name = "account_identifier", nullable = false, length = 100, updatable = false)
   private String accountIdentifier;
 
-  @Column(name = "bill_amount", nullable = false, precision = 19, scale = 2, updatable = false)
+  @Column(name = "bill_amount", nullable = false, precision = 18, scale = 2, updatable = false)
   private BigDecimal billAmount;
 
-  @Column(name = "fee_amount", nullable = false, precision = 19, scale = 2, updatable = false)
+  @Column(name = "fee_amount", nullable = false, precision = 18, scale = 2, updatable = false)
   private BigDecimal feeAmount;
 
-  @Column(name = "total_amount", nullable = false, precision = 19, scale = 2, updatable = false)
+  @Column(name = "total_amount", nullable = false, precision = 18, scale = 2, updatable = false)
   private BigDecimal totalAmount;
 
   @Enumerated(EnumType.STRING)
@@ -120,15 +122,14 @@ public class Payment {
       String reference,
       String idempotencyKey,
       String requestHash,
-      UUID userId,
-      UUID walletId,
+      Integer userId,
+      Integer walletId,
       String billerCode,
       String serviceCode,
       String accountIdentifier,
       BigDecimal billAmount,
       BigDecimal feeAmount) {
     Instant now = Instant.now();
-    this.id = UUID.randomUUID();
     this.reference = requireNonBlank(reference, "reference");
     this.idempotencyKey = requireNonBlank(idempotencyKey, "idempotencyKey");
     this.requestHash = requireNonBlank(requestHash, "requestHash");
@@ -154,8 +155,8 @@ public class Payment {
       String reference,
       String idempotencyKey,
       String requestHash,
-      UUID userId,
-      UUID walletId,
+      Integer userId,
+      Integer walletId,
       String billerCode,
       String serviceCode,
       String accountIdentifier,
@@ -286,7 +287,7 @@ public class Payment {
     return value.setScale(MONETARY_SCALE, RoundingMode.UNNECESSARY);
   }
 
-  public UUID getId() {
+  public Integer getId() {
     return id;
   }
 
@@ -302,11 +303,11 @@ public class Payment {
     return requestHash;
   }
 
-  public UUID getUserId() {
+  public Integer getUserId() {
     return userId;
   }
 
-  public UUID getWalletId() {
+  public Integer getWalletId() {
     return walletId;
   }
 

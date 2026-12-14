@@ -3,15 +3,14 @@ package com.paylink.payment.dto;
 import com.paylink.payment.model.PaymentStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.UUID;
 
 /** API representation of a payment resource. */
 public record PaymentResponse(
-    UUID id,
+    Integer id,
     String reference,
     String idempotencyKey,
-    UUID userId,
-    UUID walletId,
+    Integer userId,
+    Integer walletId,
     String billerCode,
     String serviceCode,
     String accountIdentifier,

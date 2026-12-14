@@ -10,13 +10,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.paylink.common.exception.GlobalExceptionHandler;
 import com.paylink.payment.dto.BillInquiryResponse;
 import com.paylink.payment.dto.PaymentResponse;
+import com.paylink.payment.dto.PaymentStateTransitionDto;
+import com.paylink.payment.dto.PaymentStatusResponse;
 import com.paylink.payment.exception.IdempotencyKeyReusedException;
 import com.paylink.payment.exception.PaymentNotFoundException;
 import com.paylink.payment.model.PaymentStatus;
 import com.paylink.payment.service.PaymentService;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.UUID;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,9 +72,9 @@ class PaymentControllerTest {
   @Test
   @DisplayName("POST /api/v1/payments accepts Idempotency-Key header and returns payment")
   void shouldCreatePaymentUsingHeaderIdempotencyKey() throws Exception {
-    UUID id = UUID.randomUUID();
-    UUID userId = UUID.randomUUID();
-    UUID walletId = UUID.randomUUID();
+    Integer id = 101;
+    Integer userId = 1;
+    Integer walletId = 10;
     when(paymentService.createPayment(any()))
         .thenReturn(
             new PaymentResponse(
@@ -102,8 +104,8 @@ class PaymentControllerTest {
                 .content(
                     """
                     {
-                      "userId": "%s",
-                      "walletId": "%s",
+                      "userId": %d,
+                      "walletId": %d,
                       "billerCode": "ELECTROCO",
                       "serviceCode": "ELECTRICITY_BILL",
                       "accountIdentifier": "MTR-123",
@@ -112,6 +114,7 @@ class PaymentControllerTest {
                     """
                         .formatted(userId, walletId)))
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(101))
         .andExpect(jsonPath("$.reference").value("PAY-CTRL-1"))
         .andExpect(jsonPath("$.status").value("COMPLETED"));
   }
@@ -119,8 +122,8 @@ class PaymentControllerTest {
   @Test
   @DisplayName("POST /api/v1/payments maps IdempotencyKeyReusedException to 409 API error")
   void shouldMapIdempotencyConflictTo409() throws Exception {
-    UUID userId = UUID.randomUUID();
-    UUID walletId = UUID.randomUUID();
+    Integer userId = 1;
+    Integer walletId = 10;
     when(paymentService.createPayment(any())).thenThrow(new IdempotencyKeyReusedException("dup-1"));
 
     mockMvc
@@ -131,8 +134,8 @@ class PaymentControllerTest {
                 .content(
                     """
                     {
-                      "userId": "%s",
-                      "walletId": "%s",
+                      "userId": %d,
+                      "walletId": %d,
                       "billerCode": "ELECTROCO",
                       "serviceCode": "ELECTRICITY_BILL",
                       "accountIdentifier": "MTR-123",
@@ -143,6 +146,60 @@ class PaymentControllerTest {
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"))
         .andExpect(jsonPath("$.status").value(409));
+  }
+
+  @Test
+  @DisplayName("GET /api/v1/payments/{id} and /status retrieve payment by Integer ID")
+  void shouldGetPaymentAndStatusByIntegerId() throws Exception {
+    when(paymentService.getPaymentById(101))
+        .thenReturn(
+            new PaymentResponse(
+                101,
+                "PAY-GET-101",
+                "idem-101",
+                1,
+                10,
+                "ELECTROCO",
+                "ELECTRICITY_BILL",
+                "MTR-123",
+                new BigDecimal("100.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("100.00"),
+                "EGP",
+                PaymentStatus.COMPLETED,
+                null,
+                null,
+                Instant.now(),
+                Instant.now()));
+
+    when(paymentService.getPaymentStatusById(101))
+        .thenReturn(
+            new PaymentStatusResponse(
+                101,
+                "PAY-GET-101",
+                PaymentStatus.COMPLETED,
+                null,
+                null,
+                Instant.now(),
+                List.of(
+                    new PaymentStateTransitionDto(
+                        null,
+                        PaymentStatus.INITIATED,
+                        "PAYMENT_INITIATED",
+                        "Payment created",
+                        Instant.now()))));
+
+    mockMvc
+        .perform(get("/api/v1/payments/101"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(101))
+        .andExpect(jsonPath("$.reference").value("PAY-GET-101"));
+
+    mockMvc
+        .perform(get("/api/v1/payments/101/status"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(101))
+        .andExpect(jsonPath("$.status").value("COMPLETED"));
   }
 
   @Test

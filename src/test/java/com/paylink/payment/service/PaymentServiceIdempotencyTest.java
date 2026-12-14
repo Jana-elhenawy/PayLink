@@ -21,7 +21,6 @@ import com.paylink.payment.port.WalletPort;
 import com.paylink.payment.repository.PaymentRepository;
 import java.math.BigDecimal;
 import java.util.Optional;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -61,8 +60,8 @@ class PaymentServiceIdempotencyTest {
   @Test
   @DisplayName("Same idempotency key and same payload returns original payment without re-charging")
   void shouldReturnOriginalPaymentWhenSameKeyAndSamePayload() {
-    UUID userId = UUID.randomUUID();
-    UUID walletId = UUID.randomUUID();
+    Integer userId = 1;
+    Integer walletId = 10;
     CreatePaymentRequest request =
         new CreatePaymentRequest(
             "idem-key-100",
@@ -105,8 +104,8 @@ class PaymentServiceIdempotencyTest {
   @DisplayName(
       "Same idempotency key with equivalent BigDecimal scale (100.0 vs 100.00) replays safely")
   void shouldTreatEquivalentBigDecimalScaleAsSamePayload() {
-    UUID userId = UUID.randomUUID();
-    UUID walletId = UUID.randomUUID();
+    Integer userId = 2;
+    Integer walletId = 20;
     CreatePaymentRequest first =
         new CreatePaymentRequest(
             "idem-scale-1",
@@ -153,8 +152,8 @@ class PaymentServiceIdempotencyTest {
   @Test
   @DisplayName("Same idempotency key with different payload throws IdempotencyKeyReusedException")
   void shouldRejectWhenSameKeyAndDifferentPayload() {
-    UUID userId = UUID.randomUUID();
-    UUID walletId = UUID.randomUUID();
+    Integer userId = 3;
+    Integer walletId = 30;
     CreatePaymentRequest original =
         new CreatePaymentRequest(
             "idem-key-200",
@@ -201,13 +200,7 @@ class PaymentServiceIdempotencyTest {
   void shouldRejectMissingIdempotencyKey() {
     CreatePaymentRequest request =
         new CreatePaymentRequest(
-            "   ",
-            UUID.randomUUID(),
-            UUID.randomUUID(),
-            "ELECTROCO",
-            "ELECTRICITY_BILL",
-            "MTR-555",
-            new BigDecimal("100.00"));
+            "   ", 4, 40, "ELECTROCO", "ELECTRICITY_BILL", "MTR-555", new BigDecimal("100.00"));
 
     assertThatThrownBy(() -> paymentService.createPayment(request))
         .isInstanceOf(IdempotencyKeyRequiredException.class);
@@ -218,8 +211,8 @@ class PaymentServiceIdempotencyTest {
   @Test
   @DisplayName("Concurrent duplicate insert collision returns winning payment when payload matches")
   void shouldHandleConcurrentDuplicateInsertWithMatchingPayload() {
-    UUID userId = UUID.randomUUID();
-    UUID walletId = UUID.randomUUID();
+    Integer userId = 5;
+    Integer walletId = 50;
     CreatePaymentRequest request =
         new CreatePaymentRequest(
             "idem-race-1",
@@ -262,8 +255,8 @@ class PaymentServiceIdempotencyTest {
   @Test
   @DisplayName("Concurrent duplicate insert collision rejects when payload differs from winner")
   void shouldRejectConcurrentDuplicateInsertWhenPayloadDiffers() {
-    UUID userId = UUID.randomUUID();
-    UUID walletId = UUID.randomUUID();
+    Integer userId = 6;
+    Integer walletId = 60;
     CreatePaymentRequest winnerRequest =
         new CreatePaymentRequest(
             "idem-race-2",
