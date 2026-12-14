@@ -29,7 +29,7 @@ services:
       SPRING_DATASOURCE_URL: "jdbc:sqlserver://sqlserver:1433;databaseName=PayLink;encrypt=true;trustServerCertificate=true"
       SPRING_DATASOURCE_USERNAME: sa
       SPRING_DATASOURCE_PASSWORD: ${SA_PASSWORD}
-      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
     depends_on:
       sqlserver:
         condition: service_healthy
@@ -37,3 +37,4 @@ services:
 
 volumes:
   sqlserver_data:
+
