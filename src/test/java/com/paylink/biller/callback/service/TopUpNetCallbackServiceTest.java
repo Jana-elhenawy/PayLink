@@ -1,0 +1,223 @@
+package com.paylink.biller.callback.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.paylink.biller.callback.entity.CallbackEventEntity;
+import com.paylink.biller.callback.repository.CallbackEventRepository;
+import com.paylink.biller.config.BillerIntegrationProperties;
+import com.paylink.biller.contract.BillerCallbackEvent;
+import com.paylink.biller.contract.CallbackHandlingResult;
+import com.paylink.biller.exception.CallbackException;
+import com.paylink.biller.integration.http.SignatureUtil;
+import com.paylink.biller.support.BillerTestFixtures;
+import com.paylink.payment.port.BillerPort.BillerOutcome;
+import java.nio.charset.StandardCharsets;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
+
+class TopUpNetCallbackServiceTest {
+
+  private static final ObjectMapper MAPPER = new ObjectMapper();
+
+  private BillerIntegrationProperties properties;
+  private CallbackEventRepository repository;
+  private CallbackEventWriter writer;
+  private ApplicationEventPublisher eventPublisher;
+
+  @BeforeEach
+  void setUp() {
+    properties = BillerTestFixtures.properties();
+    repository = mock(CallbackEventRepository.class);
+    writer = mock(CallbackEventWriter.class);
+    eventPublisher = mock(ApplicationEventPublisher.class);
+  }
+
+  private TopUpNetCallbackService service(Optional<CallbackStateLookup> lookup) {
+    return new TopUpNetCallbackService(properties, repository, writer, eventPublisher, lookup);
+  }
+
+  private String payload(String reference, String status, String eventId) {
+    ObjectNode json = MAPPER.createObjectNode();
+    json.put("paymentReference", reference);
+    json.put("status", status);
+    json.put("eventId", eventId);
+    return json.toString();
+  }
+
+  private String sign(String payload) {
+    return SignatureUtil.hmacSha256Hex(
+        BillerTestFixtures.CALLBACK_SECRET, payload.getBytes(StandardCharsets.UTF_8));
+  }
+
+  @Test
+  void validSuccessCallbackIsRecordedAndPublished() {
+    String body = payload("PAY-1", "SUCCESS", "EVENT-1");
+
+    CallbackHandlingResult result =
+        service(Optional.empty()).handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
+
+    assertEquals(CallbackHandlingResult.PROCESSED, result);
+    ArgumentCaptor<CallbackEventEntity> saved = ArgumentCaptor.forClass(CallbackEventEntity.class);
+    verify(writer).save(saved.capture());
+    assertEquals("E:EVENT-1", saved.getValue().getEventKey());
+    assertEquals("PAY-1", saved.getValue().getPaymentReference());
+    assertEquals("CONFIRMED", saved.getValue().getOutcome());
+    assertEquals(
+        SignatureUtil.sha256Hex(body.getBytes(StandardCharsets.UTF_8)),
+        saved.getValue().getPayloadHash());
+    assertFalse(saved.getValue().isConflictFlag());
+    assertFalse(body.contains(saved.getValue().getPayloadHash()));
+
+    ArgumentCaptor<BillerCallbackEvent> published =
+        ArgumentCaptor.forClass(BillerCallbackEvent.class);
+    verify(eventPublisher).publishEvent(published.capture());
+    assertEquals("PAY-1", published.getValue().paymentReference());
+    assertEquals(BillerOutcome.CONFIRMED, published.getValue().outcome());
+  }
+
+  @Test
+  void invalidSignatureIsRejectedWithoutRecording() {
+    String body = payload("PAY-1", "SUCCESS", "EVENT-1");
+
+    CallbackException exception =
+        assertThrows(
+            CallbackException.class,
+            () -> service(Optional.empty()).handle("wrong", body.getBytes(StandardCharsets.UTF_8)));
+
+    assertEquals("CALLBACK_UNAUTHENTICATED", exception.getCode());
+    verifyNoInteractions(repository, writer, eventPublisher);
+  }
+
+  @Test
+  void missingSecretFailsClosed() {
+    properties.getTopupnet().setCallbackSecret("");
+    String body = payload("PAY-1", "SUCCESS", "EVENT-1");
+
+    CallbackException exception =
+        assertThrows(
+            CallbackException.class,
+            () ->
+                service(Optional.empty())
+                    .handle(sign(body), body.getBytes(StandardCharsets.UTF_8)));
+
+    assertEquals("CALLBACK_UNAUTHENTICATED", exception.getCode());
+  }
+
+  @Test
+  void repeatedEventKeyIsIgnoredAsDuplicate() {
+    String body = payload("PAY-1", "SUCCESS", "EVENT-1");
+    when(repository.existsByEventKey("E:EVENT-1")).thenReturn(true);
+
+    CallbackHandlingResult result =
+        service(Optional.empty()).handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
+
+    assertEquals(CallbackHandlingResult.DUPLICATE, result);
+    verify(writer, never()).save(any());
+    verifyNoInteractions(eventPublisher);
+  }
+
+  @Test
+  void concurrentDuplicateIsCaughtFromUniqueConstraint() {
+    String body = payload("PAY-1", "SUCCESS", "EVENT-1");
+    doThrow(new DataIntegrityViolationException("duplicate event key"))
+        .when(writer)
+        .save(any(CallbackEventEntity.class));
+
+    CallbackHandlingResult result =
+        service(Optional.empty()).handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
+
+    assertEquals(CallbackHandlingResult.DUPLICATE, result);
+    verifyNoInteractions(eventPublisher);
+  }
+
+  @Test
+  void callbackConflictingWithFinalStateIsRecordedButNotPublished() {
+    CallbackStateLookup lookup = mock(CallbackStateLookup.class);
+    when(lookup.findByReference("PAY-1"))
+        .thenReturn(Optional.of(new CallbackStateLookup.CallbackPaymentState("COMPLETED", true)));
+    String body = payload("PAY-1", "SUCCESS", "EVENT-1");
+
+    CallbackHandlingResult result =
+        service(Optional.of(lookup)).handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
+
+    assertEquals(CallbackHandlingResult.IGNORED, result);
+    ArgumentCaptor<CallbackEventEntity> saved = ArgumentCaptor.forClass(CallbackEventEntity.class);
+    verify(writer).save(saved.capture());
+    assertTrue(saved.getValue().isConflictFlag());
+    assertEquals("CALLBACK_CONFLICTS_WITH_FINAL_STATE", saved.getValue().getReasonCode());
+    verifyNoInteractions(eventPublisher);
+  }
+
+  @Test
+  void unknownPaymentReferenceIsIgnored() {
+    CallbackStateLookup lookup = mock(CallbackStateLookup.class);
+    when(lookup.findByReference("PAY-1")).thenReturn(Optional.empty());
+    String body = payload("PAY-1", "SUCCESS", "EVENT-1");
+
+    assertEquals(
+        CallbackHandlingResult.IGNORED,
+        service(Optional.of(lookup)).handle(sign(body), body.getBytes(StandardCharsets.UTF_8)));
+    verifyNoInteractions(eventPublisher);
+  }
+
+  @Test
+  void acceptedAndUnmappedStatusesAreNotDefiniteStateChanges() {
+    String accepted = payload("PAY-1", "ACCEPTED", "EVENT-A");
+    assertEquals(
+        CallbackHandlingResult.IGNORED,
+        service(Optional.empty())
+            .handle(sign(accepted), accepted.getBytes(StandardCharsets.UTF_8)));
+    ArgumentCaptor<CallbackEventEntity> saved = ArgumentCaptor.forClass(CallbackEventEntity.class);
+    verify(writer).save(saved.capture());
+    assertEquals("CALLBACK_ACCEPTED_NO_STATE_CHANGE", saved.getValue().getReasonCode());
+
+    String unmapped = payload("PAY-1", "FUTURE_STATUS", "EVENT-U");
+    assertEquals(
+        CallbackHandlingResult.IGNORED,
+        service(Optional.empty())
+            .handle(sign(unmapped), unmapped.getBytes(StandardCharsets.UTF_8)));
+    verifyNoInteractions(eventPublisher);
+  }
+
+  @Test
+  void malformedAndIncompletePayloadsAreRejected() {
+    String malformed = "{not-json";
+    assertEquals(
+        "INVALID_INPUT",
+        assertThrows(
+                CallbackException.class,
+                () ->
+                    service(Optional.empty())
+                        .handle(sign(malformed), malformed.getBytes(StandardCharsets.UTF_8)))
+            .getCode());
+
+    ObjectNode missingStatus = MAPPER.createObjectNode();
+    missingStatus.put("paymentReference", "PAY-1");
+    String body = missingStatus.toString();
+    assertEquals(
+        "INVALID_INPUT",
+        assertThrows(
+                CallbackException.class,
+                () ->
+                    service(Optional.empty())
+                        .handle(sign(body), body.getBytes(StandardCharsets.UTF_8)))
+            .getCode());
+    verifyNoInteractions(writer, eventPublisher);
+  }
+}
