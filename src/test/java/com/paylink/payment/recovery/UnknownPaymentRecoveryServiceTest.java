@@ -2,7 +2,6 @@ package com.paylink.payment.recovery;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -19,7 +18,8 @@ import com.paylink.payment.model.PaymentStatus;
 import com.paylink.payment.model.RecoveryBackoffPolicy;
 import com.paylink.payment.port.BillerPort;
 import com.paylink.payment.port.BillerPort.BillerOutcome;
-import com.paylink.payment.port.BillerPort.BillerStatusResponse;
+import com.paylink.payment.port.BillerStatusQuery;
+import com.paylink.payment.port.BillerStatusResult;
 import com.paylink.payment.port.WalletPort;
 import com.paylink.payment.refund.RefundService;
 import com.paylink.payment.repository.PaymentRepository;
@@ -76,11 +76,17 @@ class UnknownPaymentRecoveryServiceTest {
   void shouldCompleteUnknownPaymentWhenBillerConfirms() {
     Payment payment = unknownPayment(601, "PAY-REC-601", 7, 70);
     when(paymentRepository.findById(601)).thenReturn(Optional.of(payment));
-    when(billerPort.checkPaymentStatus("PAY-REC-601"))
-        .thenReturn(new BillerStatusResponse(BillerOutcome.CONFIRMED, "ELC-REC-1", null, null));
+    when(billerPort.checkPaymentStatus(any(BillerStatusQuery.class)))
+        .thenReturn(new BillerStatusResult(BillerOutcome.CONFIRMED, "ELC-REC-1", null, null, NOW));
 
     RecoveryOutcome outcome = recoveryService.recoverPayment(601);
 
+    ArgumentCaptor<BillerStatusQuery> queryCaptor =
+        ArgumentCaptor.forClass(BillerStatusQuery.class);
+    verify(billerPort).checkPaymentStatus(queryCaptor.capture());
+    assertThat(queryCaptor.getValue())
+        .isEqualTo(
+            new BillerStatusQuery("PAY-REC-601", "ELECTROCO", "ELECTRICITY_BILL", "MTR-1", null));
     assertThat(outcome).isEqualTo(RecoveryOutcome.CONFIRMED);
     assertThat(payment.getStatus()).isEqualTo(PaymentStatus.COMPLETED);
     assertThat(payment.getBillerTransactionReference()).isEqualTo("ELC-REC-1");
@@ -97,10 +103,10 @@ class UnknownPaymentRecoveryServiceTest {
   void shouldFailAndRefundUnknownPaymentWhenBillerRefuses() {
     Payment payment = unknownPayment(602, "PAY-REC-602", null, null);
     when(paymentRepository.findById(602)).thenReturn(Optional.of(payment));
-    when(billerPort.checkPaymentStatus("PAY-REC-602"))
+    when(billerPort.checkPaymentStatus(any(BillerStatusQuery.class)))
         .thenReturn(
-            new BillerStatusResponse(
-                BillerOutcome.REFUSED, null, "AQUA_REFUSED", "Biller definitively refused"));
+            new BillerStatusResult(
+                BillerOutcome.REFUSED, null, "AQUA_REFUSED", "Biller definitively refused", NOW));
 
     RecoveryOutcome outcome = recoveryService.recoverPayment(602);
 
@@ -125,8 +131,8 @@ class UnknownPaymentRecoveryServiceTest {
   void shouldScheduleSecondAttemptAfterFirstInconclusiveCheck() {
     Payment payment = unknownPayment(603, "PAY-REC-603", null, null);
     when(paymentRepository.findById(603)).thenReturn(Optional.of(payment));
-    when(billerPort.checkPaymentStatus("PAY-REC-603"))
-        .thenReturn(BillerStatusResponse.unknown("Biller still pending"));
+    when(billerPort.checkPaymentStatus(any(BillerStatusQuery.class)))
+        .thenReturn(BillerStatusResult.unknown("Biller still pending"));
 
     RecoveryOutcome outcome = recoveryService.recoverPayment(603);
 
@@ -147,8 +153,8 @@ class UnknownPaymentRecoveryServiceTest {
     Payment payment = unknownPayment(604, "PAY-REC-604", null, null);
     payment.recordRetryAttempt(PAST, PAST);
     when(paymentRepository.findById(604)).thenReturn(Optional.of(payment));
-    when(billerPort.checkPaymentStatus("PAY-REC-604"))
-        .thenReturn(new BillerStatusResponse(BillerOutcome.UNKNOWN, null, null, "pending"));
+    when(billerPort.checkPaymentStatus(any(BillerStatusQuery.class)))
+        .thenReturn(new BillerStatusResult(BillerOutcome.UNKNOWN, null, null, "pending", NOW));
 
     RecoveryOutcome outcome = recoveryService.recoverPayment(604);
 
@@ -165,8 +171,8 @@ class UnknownPaymentRecoveryServiceTest {
     payment.recordRetryAttempt(PAST, PAST);
     payment.recordRetryAttempt(PAST, PAST);
     when(paymentRepository.findById(605)).thenReturn(Optional.of(payment));
-    when(billerPort.checkPaymentStatus("PAY-REC-605"))
-        .thenReturn(new BillerStatusResponse(BillerOutcome.UNKNOWN, null, null, "pending"));
+    when(billerPort.checkPaymentStatus(any(BillerStatusQuery.class)))
+        .thenReturn(new BillerStatusResult(BillerOutcome.UNKNOWN, null, null, "pending", NOW));
 
     RecoveryOutcome outcome = recoveryService.recoverPayment(605);
 
@@ -225,7 +231,7 @@ class UnknownPaymentRecoveryServiceTest {
   void shouldTreatBillerFailureAsUnknownOutcome() {
     Payment payment = unknownPayment(609, "PAY-REC-609", null, null);
     when(paymentRepository.findById(609)).thenReturn(Optional.of(payment));
-    when(billerPort.checkPaymentStatus(anyString()))
+    when(billerPort.checkPaymentStatus(any(BillerStatusQuery.class)))
         .thenThrow(new IllegalStateException("Read timed out"));
 
     RecoveryOutcome outcome = recoveryService.recoverPayment(609);

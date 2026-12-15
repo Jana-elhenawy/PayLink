@@ -94,6 +94,24 @@ class RefundServiceTest {
   }
 
   @Test
+  @DisplayName(
+      "A payment refused synchronously with its hold already released refunds without a duplicate"
+          + " release")
+  void shouldNotReleaseHoldAgainWhenSynchronousRefusalAlreadyReleasedIt() {
+    Payment failed = failedPayment(706, "PAY-REF-706");
+    failed.markHoldReleased();
+    when(paymentRepository.findById(706)).thenReturn(Optional.of(failed));
+
+    RefundResponse response = refundService.refundPayment(706, "Refund after synchronous refusal");
+
+    assertThat(response.status()).isEqualTo(PaymentStatus.REFUNDED);
+    assertThat(failed.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+    verify(walletPort, never()).releaseHold(any());
+    verify(dailyUsageService).recordReleased(1, new BigDecimal("120.00"));
+    verify(eventPublisher).publishEvent(any(PaymentRefundedEvent.class));
+  }
+
+  @Test
   @DisplayName("A repeated refund returns the existing record without releasing the hold again")
   void shouldBeIdempotentOnRepeatedRefund() {
     Payment refunded = refundedPayment(702, "PAY-REF-702");

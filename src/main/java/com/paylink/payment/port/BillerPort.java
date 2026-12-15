@@ -21,8 +21,8 @@ public interface BillerPort {
    * implementations and test doubles from Parts 1 and 2 remain source-compatible. Real adapters can
    * override it once provider-specific status endpoints are wired.
    */
-  default BillerStatusResponse checkPaymentStatus(String paymentReference) {
-    return BillerStatusResponse.unknown(
+  default BillerStatusResult checkPaymentStatus(BillerStatusQuery query) {
+    return BillerStatusResult.unknown(
         "Biller status inquiry is not supported by this integration.");
   }
 
@@ -54,18 +54,6 @@ public interface BillerPort {
       String billerTransactionReference,
       String errorCode,
       String errorMessage) {}
-
-  /** Normalized answer to a status re-query for an {@code UNKNOWN} payment. */
-  record BillerStatusResponse(
-      BillerOutcome status,
-      String billerTransactionReference,
-      String errorCode,
-      String errorMessage) {
-
-    public static BillerStatusResponse unknown(String message) {
-      return new BillerStatusResponse(BillerOutcome.UNKNOWN, null, null, message);
-    }
-  }
 
   enum BillerOutcome {
     /** Biller definitively confirmed payment completion (e.g., ElectroCo, AquaCo success). */

@@ -90,6 +90,9 @@ public class Payment {
   @Column(name = "hold_reference", length = 64)
   private String holdReference;
 
+  @Column(name = "hold_released", nullable = false)
+  private boolean holdReleased;
+
   @Column(name = "biller_transaction_reference", length = 100)
   private String billerTransactionReference;
 
@@ -166,6 +169,7 @@ public class Payment {
     this.totalAmount =
         this.billAmount.add(this.feeAmount).setScale(MONETARY_SCALE, RoundingMode.UNNECESSARY);
     this.status = PaymentStatus.INITIATED;
+    this.holdReleased = false;
     this.retryCount = 0;
     this.reconciliationRequired = false;
     this.createdAt = now;
@@ -261,6 +265,14 @@ public class Payment {
   }
 
   /**
+   * Marks the wallet hold for this payment as released so callers never issue a duplicate {@code
+   * WalletPort.releaseHold} call.
+   */
+  public void markHoldReleased() {
+    this.holdReleased = true;
+  }
+
+  /**
    * Records an inconclusive status check on an {@code UNKNOWN} payment.
    *
    * <p>{@code nextRetryAt} may be {@code null} when the retry budget is exhausted; the caller then
@@ -328,6 +340,9 @@ public class Payment {
     } else {
       // Resolving an UNKNOWN payment cancels any pending recovery check.
       this.nextRetryAt = null;
+    }
+    if (targetStatus == PaymentStatus.REFUNDED) {
+      this.holdReleased = true;
     }
 
     this.transitions.add(
@@ -434,6 +449,10 @@ public class Payment {
 
   public String getHoldReference() {
     return holdReference;
+  }
+
+  public boolean isHoldReleased() {
+    return holdReleased;
   }
 
   public String getBillerTransactionReference() {

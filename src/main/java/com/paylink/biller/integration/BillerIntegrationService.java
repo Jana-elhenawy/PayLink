@@ -10,6 +10,7 @@ import com.paylink.biller.exception.BillerCatalogException;
 import com.paylink.biller.factory.BillerAdapterFactory;
 import com.paylink.payment.port.BillerPort;
 import com.paylink.payment.port.BillerPort.BillerOutcome;
+import com.paylink.payment.port.BillerStatusQuery;
 import java.math.BigDecimal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -129,6 +130,32 @@ public class BillerIntegrationService implements BillerPort {
       return new BillerPaymentResult(
           BillerOutcome.UNKNOWN, null, null, "Biller communication timed out or failed.");
     }
+  }
+
+  @Override
+  public com.paylink.payment.port.BillerStatusResult checkPaymentStatus(BillerStatusQuery query) {
+    if (query == null) {
+      return com.paylink.payment.port.BillerStatusResult.unknown(
+          "Biller status query must not be null.");
+    }
+    BillerStatusResult result =
+        queryStatus(
+            new BillerStatusCommand(
+                query.paymentReference(),
+                query.billerCode(),
+                query.serviceCode(),
+                query.accountIdentifier(),
+                query.billerTransactionReference()));
+    if (result == null) {
+      return com.paylink.payment.port.BillerStatusResult.unknown(
+          "Biller returned an empty status response.");
+    }
+    return new com.paylink.payment.port.BillerStatusResult(
+        result.outcome(),
+        result.billerTransactionReference(),
+        result.errorCode(),
+        result.errorMessage(),
+        result.observedAt());
   }
 
   /** Status re-query hook for Mazen's Unknown-payment orchestration. */

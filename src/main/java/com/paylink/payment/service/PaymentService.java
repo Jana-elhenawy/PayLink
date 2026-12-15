@@ -271,7 +271,10 @@ public class PaymentService {
               paymentRepository
                   .findById(paymentId)
                   .orElseThrow(() -> new PaymentNotFoundException(String.valueOf(paymentId)));
-          walletPort.releaseHold(payment.getId());
+          if (!payment.isHoldReleased()) {
+            walletPort.releaseHold(payment.getId());
+            payment.markHoldReleased();
+          }
           dailyUsageService.recordReleased(payment.getUserId(), payment.getBillAmount());
           payment.refund(trigger != null ? trigger : "HOLD_RELEASED");
           Payment saved = persistenceService.save(payment);
@@ -367,6 +370,10 @@ public class PaymentService {
                         ? billerResult.errorMessage()
                         : "Biller refused the payment.";
                 payment.fail("BILLER_REFUSED", message, billerResult.errorCode(), "BILLER_REFUSED");
+                if (!payment.isHoldReleased()) {
+                  walletPort.releaseHold(payment.getId());
+                  payment.markHoldReleased();
+                }
                 Payment saved = persistenceService.save(payment);
                 eventPublisher.publishFailed(saved);
                 return toPaymentResponse(saved);

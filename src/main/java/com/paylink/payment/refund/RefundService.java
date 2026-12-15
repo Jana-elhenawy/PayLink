@@ -100,7 +100,10 @@ public class RefundService {
     requireRefundable(payment);
     String effectiveReason = normalizeReason(reason);
 
-    walletPort.releaseHold(payment.getId());
+    if (!payment.isHoldReleased()) {
+      walletPort.releaseHold(payment.getId());
+      payment.markHoldReleased();
+    }
     payment.refund(REFUND_TRIGGER);
     Payment saved = paymentRepository.save(payment);
     dailyUsageService.recordReleased(saved.getUserId(), saved.getBillAmount());

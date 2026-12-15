@@ -7,7 +7,8 @@ import com.paylink.payment.model.Payment;
 import com.paylink.payment.model.PaymentStatus;
 import com.paylink.payment.model.RecoveryBackoffPolicy;
 import com.paylink.payment.port.BillerPort;
-import com.paylink.payment.port.BillerPort.BillerStatusResponse;
+import com.paylink.payment.port.BillerStatusQuery;
+import com.paylink.payment.port.BillerStatusResult;
 import com.paylink.payment.port.WalletPort;
 import com.paylink.payment.refund.RefundService;
 import com.paylink.payment.repository.PaymentRepository;
@@ -83,19 +84,26 @@ public class UnknownPaymentRecoveryService {
       return RecoveryOutcome.SKIPPED;
     }
 
-    BillerStatusResponse response = inquireStatus(payment);
-    return switch (response.status()) {
+    BillerStatusResult response = inquireStatus(payment);
+    return switch (response.outcome()) {
       case CONFIRMED -> confirm(payment, response);
       case REFUSED -> refuse(payment, response);
       case ACCEPTED, UNKNOWN -> scheduleNextAttempt(payment, now);
     };
   }
 
-  private BillerStatusResponse inquireStatus(Payment payment) {
+  private BillerStatusResult inquireStatus(Payment payment) {
     try {
-      BillerStatusResponse response = billerPort.checkPaymentStatus(payment.getReference());
-      if (response == null || response.status() == null) {
-        return BillerStatusResponse.unknown("Biller returned an empty status response.");
+      BillerStatusQuery query =
+          new BillerStatusQuery(
+              payment.getReference(),
+              payment.getBillerCode(),
+              payment.getServiceCode(),
+              payment.getAccountIdentifier(),
+              payment.getBillerTransactionReference());
+      BillerStatusResult response = billerPort.checkPaymentStatus(query);
+      if (response == null || response.outcome() == null) {
+        return BillerStatusResult.unknown("Biller returned an empty status response.");
       }
       return response;
     } catch (RuntimeException ex) {
@@ -103,11 +111,11 @@ public class UnknownPaymentRecoveryService {
           "Status inquiry failed for payment {}; treating outcome as UNKNOWN",
           payment.getReference(),
           ex);
-      return BillerStatusResponse.unknown("Biller status inquiry failed.");
+      return BillerStatusResult.unknown("Biller status inquiry failed.");
     }
   }
 
-  private RecoveryOutcome confirm(Payment payment, BillerStatusResponse response) {
+  private RecoveryOutcome confirm(Payment payment, BillerStatusResult response) {
     walletPort.captureHold(payment.getId());
     payment.complete(response.billerTransactionReference(), "RECOVERY_BILLER_CONFIRMED");
     Payment saved = paymentRepository.save(payment);
@@ -117,7 +125,7 @@ public class UnknownPaymentRecoveryService {
     return RecoveryOutcome.CONFIRMED;
   }
 
-  private RecoveryOutcome refuse(Payment payment, BillerStatusResponse response) {
+  private RecoveryOutcome refuse(Payment payment, BillerStatusResult response) {
     String message = response.errorMessage() != null ? response.errorMessage() : REFUSED_MESSAGE;
     payment.fail(REFUSED_REASON_CODE, message, response.errorCode(), "RECOVERY_BILLER_REFUSED");
     Payment saved = paymentRepository.save(payment);
