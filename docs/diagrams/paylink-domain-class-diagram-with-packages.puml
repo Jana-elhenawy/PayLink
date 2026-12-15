@@ -13,14 +13,15 @@ package "1. Accounts and Wallet" #F4F8FF {
     Basic
     Verified
   }
-  abstract class User {
-    - id : UUID
+    abstract class User {
+    - userAccountId : int
     - fullName : String
-    - mobile : String
+    - mobileNumber : String
+    - accountRole : String
     - blocked : boolean
-    + login(credential : String) : boolean
-    + block(reason : String) : void
-    + unblock() : void
+    - blockedReason : String
+    - blockedAt : DateTime
+    - blockedUntil : DateTime
   }
   class Customer {
     - level : VerificationLevel
@@ -45,24 +46,49 @@ package "1. Accounts and Wallet" #F4F8FF {
     + decline() : void
   }
   abstract class LedgerAccount {
-    - id : UUID
-    - kind : String
+    - id : int
+    - currencyCode : String
     + balance() : Money
   }
   class Wallet {
-    + availableBalance() : Money
-    + heldBalance() : Money
-    + hold(amount : Money) : void
-    + release(amount : Money) : void
-    + capture(amount : Money) : void
-    + credit(amount : Money) : void
+    - walletId : int
+    - userAccountId : int
+    - walletKind : String
+    - currencyCode : String
+    - status : String
+    + balance() : Money  ' derived from ledger
+  }
+  class WalletHold {
+    - walletHoldId : int
+    - walletId : int
+    - paymentId : int
+    - paymentReference : String
+    - holdOperationId : UUID
+    - releaseOperationId : UUID
+    - captureOperationId : UUID
+    - amount : Money
+    - status : String
+  }
+  class SystemAccount {
+    - systemAccountId : int
+    - accountCode : String
+    - accountName : String
+    - accountType : SystemAccountType
+    - currencyCode : String
+    - status : SystemAccountStatus
   }
   class LedgerEntry {
-    - id : UUID
+    - ledgerEntryId : int
+    - walletId : int
+    - systemAccountId : int
+    - paymentId : int
     - operationId : UUID
-    - type : String
+    - auditRecordId : int
+    - entryType : String
+    - direction : String
     - amount : Money
-    - isCredit : boolean
+    - currencyCode : String
+    - paymentReference : String
     - createdAt : DateTime
   }
   class AuditRecord {
@@ -225,7 +251,9 @@ Payment -[hidden]right- Biller
 ' ===== Accounts, wallet, ledger, audit, top-up =====
 Customer "1" --> "1" Wallet : owns
 Agent "1" --> "1" Wallet : owns
-LedgerAccount "1" *-- "0..*" LedgerEntry : entries
+Wallet "1" *-- "0..*" LedgerEntry : entries
+Wallet "1" *-- "0..*" WalletHold : holds
+SystemAccount "1" *-- "0..*" LedgerEntry : records
 LedgerEntry "1..*" --o "1" AuditRecord : covered by
 Customer "1" <-- "0..*" WalletTopUp : for
 Agent "0..1" <-- "0..*" WalletTopUp : taken by
@@ -267,3 +295,6 @@ RefundRequest ..> RefundStatus
 Notification ..> NotificationStatus
 
 @enduml
+
+
+
