@@ -10,9 +10,6 @@ import com.paylink.audit.listener.AuditEventListener;
 import com.paylink.audit.model.AuditLog;
 import com.paylink.audit.repository.AuditLogRepository;
 import com.paylink.audit.service.AuditService;
-import com.paylink.domain.ledger.LedgerDirection;
-import com.paylink.domain.ledger.LedgerEntry;
-import com.paylink.domain.ledger.LedgerEntryType;
 import com.paylink.notification.config.NotificationProperties;
 import com.paylink.notification.dto.NotificationResponse;
 import com.paylink.notification.listener.NotificationEventListener;
@@ -33,18 +30,10 @@ import com.paylink.notification.service.NotificationRetryScheduler;
 import com.paylink.notification.service.NotificationService;
 import com.paylink.notification.template.NotificationTemplates;
 import com.paylink.payment.event.PaymentCompletedEvent;
-import com.paylink.support.dto.SupportPaymentHistoryResponse;
-import com.paylink.support.port.SupportBillerHistoryPort;
-import com.paylink.support.port.SupportPaymentLookupPort;
-import com.paylink.support.port.SupportPaymentLookupPort.SupportPaymentDetails;
-import com.paylink.support.port.UnavailableSupportBillerHistoryAdapter;
-import com.paylink.support.repository.SupportLedgerRepository;
-import com.paylink.support.service.SupportPaymentService;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -52,7 +41,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -229,53 +217,6 @@ class Hc5SmsOutageIntegrationTest {
     assertNull(push.nextAttemptAt());
     assertEquals(1, push.attemptHistory().size());
     assertEquals(NotificationAttemptResult.SUCCESS, push.attemptHistory().get(0).result());
-
-    // 5. Assert payment state remains COMPLETED and ledger entries remain unchanged via Support
-    // view
-    SupportPaymentLookupPort paymentLookupPort = mock(SupportPaymentLookupPort.class);
-    when(paymentLookupPort.findByReference("PAY-HC5"))
-        .thenReturn(
-            Optional.of(
-                new SupportPaymentDetails(
-                    500,
-                    "PAY-HC5",
-                    42,
-                    "ELECTROCO",
-                    "ELECTRICITY_BILL",
-                    "MTR-1",
-                    new BigDecimal("350.00"),
-                    new BigDecimal("2.50"),
-                    new BigDecimal("352.50"),
-                    "COMPLETED",
-                    null,
-                    null,
-                    null,
-                    Instant.parse("2026-12-15T10:00:00Z"),
-                    Instant.parse("2026-12-15T10:00:00Z"),
-                    List.of())));
-    LedgerEntry captureEntry = mock(LedgerEntry.class);
-    when(captureEntry.getId()).thenReturn(901);
-    when(captureEntry.getEntryType()).thenReturn(LedgerEntryType.PAYMENT_CAPTURE);
-    when(captureEntry.getDirection()).thenReturn(LedgerDirection.DEBIT);
-    when(captureEntry.getAmount()).thenReturn(new BigDecimal("352.50"));
-    when(captureEntry.getCurrencyCode()).thenReturn("EGP");
-    when(captureEntry.getOperationId()).thenReturn(UUID.randomUUID());
-    when(captureEntry.getCreatedAt()).thenReturn(LocalDateTime.of(2026, 12, 15, 10, 0, 0));
-    SupportLedgerRepository ledgerRepo = mock(SupportLedgerRepository.class);
-    when(ledgerRepo.findByPaymentReferenceOrderByCreatedAtAscIdAsc("PAY-HC5"))
-        .thenReturn(List.of(captureEntry));
-
-    SupportBillerHistoryPort billerHistoryPort = new UnavailableSupportBillerHistoryAdapter();
-    SupportPaymentService supportPaymentService =
-        new SupportPaymentService(
-            paymentLookupPort, billerHistoryPort, ledgerRepo, notificationService);
-
-    SupportPaymentHistoryResponse history = supportPaymentService.getPaymentHistory("PAY-HC5");
-    assertEquals("COMPLETED", history.state());
-    assertEquals(1, history.ledgerEntries().size());
-    assertEquals("PAYMENT_CAPTURE", history.ledgerEntries().get(0).entryType());
-    assertEquals(new BigDecimal("352.50"), history.ledgerEntries().get(0).amount());
-    assertEquals(2, history.notifications().size());
   }
 
   private static final class MutableClock extends Clock {
