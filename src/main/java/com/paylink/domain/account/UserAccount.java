@@ -1,4 +1,4 @@
-﻿package com.paylink.domain.account;
+package com.paylink.domain.account;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -22,10 +22,19 @@ public class UserAccount {
   @Column(name = "full_name", nullable = false, length = 150, columnDefinition = "nvarchar(150)")
   private String fullName;
 
-  @Column(name = "mobile_number", nullable = false, length = 20, unique = true, columnDefinition = "varchar(20)")
+  @Column(
+      name = "mobile_number",
+      nullable = false,
+      length = 20,
+      unique = true,
+      columnDefinition = "varchar(20)")
   private String mobileNumber;
 
-  @Column(name = "password_hash", nullable = false, length = 255, columnDefinition = "nvarchar(255)")
+  @Column(
+      name = "password_hash",
+      nullable = false,
+      length = 255,
+      columnDefinition = "nvarchar(255)")
   private String passwordHash;
 
   @Enumerated(EnumType.STRING)
@@ -33,7 +42,11 @@ public class UserAccount {
   private AccountRole accountRole;
 
   @Enumerated(EnumType.STRING)
-  @Column(name = "verification_level", nullable = false, length = 20, columnDefinition = "varchar(20)")
+  @Column(
+      name = "verification_level",
+      nullable = false,
+      length = 20,
+      columnDefinition = "varchar(20)")
   private VerificationLevel verificationLevel;
 
   @Column(name = "is_blocked", nullable = false)

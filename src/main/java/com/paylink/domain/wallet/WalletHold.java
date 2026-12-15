@@ -1,4 +1,4 @@
-﻿package com.paylink.domain.wallet;
+package com.paylink.domain.wallet;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

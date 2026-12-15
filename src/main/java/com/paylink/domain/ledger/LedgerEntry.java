@@ -1,4 +1,4 @@
-﻿package com.paylink.domain.ledger;
+package com.paylink.domain.ledger;
 
 import com.paylink.domain.wallet.Wallet;
 import jakarta.persistence.Column;
@@ -18,9 +18,11 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
+import org.hibernate.annotations.Immutable;
 
 @Entity
 @Table(name = "ledger_entries")
+@Immutable
 public class LedgerEntry {
 
   @Id
@@ -28,9 +30,13 @@ public class LedgerEntry {
   @Column(name = "ledger_entry_id", nullable = false)
   private Integer id;
 
-  @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(name = "wallet_id", nullable = false)
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "wallet_id")
   private Wallet wallet;
+
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "system_account_id")
+  private SystemAccount systemAccount;
 
   @Column(name = "payment_id")
   private Integer paymentId;
@@ -67,7 +73,11 @@ public class LedgerEntry {
   @Column(name = "note", length = 255, columnDefinition = "nvarchar(255)")
   private String note;
 
-  @Column(name = "created_at", nullable = false, updatable = false, columnDefinition = "datetime2(3)")
+  @Column(
+      name = "created_at",
+      nullable = false,
+      updatable = false,
+      columnDefinition = "datetime2(3)")
   private LocalDateTime createdAt;
 
   protected LedgerEntry() {}
@@ -79,12 +89,14 @@ public class LedgerEntry {
 
   @PreUpdate
   void onUpdate() {
-    throw new IllegalStateException("Ledger entries are immutable and cannot be updated (AC-05.3).");
+    throw new IllegalStateException(
+        "Ledger entries are immutable and cannot be updated (AC-05.3).");
   }
 
   @PreRemove
   void onRemove() {
-    throw new IllegalStateException("Ledger entries are immutable and cannot be deleted (AC-05.3).");
+    throw new IllegalStateException(
+        "Ledger entries are immutable and cannot be deleted (AC-05.3).");
   }
 
   public Integer getId() {
@@ -93,6 +105,10 @@ public class LedgerEntry {
 
   public Wallet getWallet() {
     return wallet;
+  }
+
+  public SystemAccount getSystemAccount() {
+    return systemAccount;
   }
 
   public Integer getPaymentId() {

@@ -1,4 +1,3 @@
-
 @startuml
 
 hide circle
@@ -8,86 +7,102 @@ skinparam entity {
     BorderColor Black
 }
 
+' PayLink Physical ERD (database foundation scope: Accounts, Wallet, Ledger, Wallet Holds)
+' Internal IDs: INT IDENTITY / INT FKs. UUID retained for operation identifiers.
+' Money: DECIMAL(18,2). Balances are ledger-derived (no stored wallet balance columns).
+
 entity USER_ACCOUNT {
-    * user_id : INT <<PK>>
+    * user_account_id : INT <<PK, IDENTITY>>
     --
-    full_name : VARCHAR(100)
-    mobile_number : VARCHAR(15) <<UNIQUE>>
-    password_hash : VARCHAR(255)
-    account_type : VARCHAR(20)
+    full_name : NVARCHAR(150)
+    mobile_number : VARCHAR(20) <<UNIQUE>>
+    password_hash : NVARCHAR(255)
+    account_role : VARCHAR(20)
+    verification_level : VARCHAR(20)
+    is_blocked : BIT
+    blocked_reason : NVARCHAR(255) <<NULL>>
+    blocked_at : DATETIME2(3) <<NULL>>
+    blocked_until : DATETIME2(3) <<NULL>>
+    created_at : DATETIME2(3)
+    updated_at : DATETIME2(3)
 }
 
 entity WALLET {
-    * wallet_id : INT <<PK>>
+    * wallet_id : INT <<PK, IDENTITY>>
     --
-    user_id : INT <<FK, UNIQUE>>
-    created_at : DATETIME
-}
-
-entity BILLER {
-    * biller_id : INT <<PK>>
-    --
-    biller_name : VARCHAR(100)
-    biller_type : VARCHAR(50)
-}
-
-entity SERVICE {
-    * service_id : INT <<PK>>
-    --
-    biller_id : INT <<FK>>
-    service_name : VARCHAR(100)
-    description : VARCHAR(255)
-}
-
-entity PAYMENT {
-    * payment_id : INT <<PK>>
-    --
-    user_id : INT <<FK>>
-    wallet_id : INT <<FK>>
-    service_id : INT <<FK>>
-    amount : DECIMAL(10,2)
-    fee : DECIMAL(10,2)
-    total_amount : DECIMAL(10,2)
+    user_account_id : INT <<FK, UNIQUE>>
+    wallet_kind : VARCHAR(20)
+    currency_code : CHAR(3)
     status : VARCHAR(20)
-    payment_date : DATETIME
+    created_at : DATETIME2(3)
+    updated_at : DATETIME2(3)
+}
+
+entity SYSTEM_ACCOUNT {
+    * system_account_id : INT <<PK, IDENTITY>>
+    --
+    account_code : VARCHAR(50) <<UNIQUE>>
+    account_name : NVARCHAR(100)
+    account_type : VARCHAR(30)
+    currency_code : CHAR(3)
+    status : VARCHAR(20)
+    created_at : DATETIME2(3)
+    updated_at : DATETIME2(3)
 }
 
 entity LEDGER_ENTRY {
-    * entry_id : INT <<PK>>
+    * ledger_entry_id : INT <<PK, IDENTITY>>
+    --
+    wallet_id : INT <<FK, NULL>>
+    system_account_id : INT <<FK, NULL>>
+    payment_id : INT <<NULL>>  ' no FK (Payments module outside scope)
+    operation_id : UNIQUEIDENTIFIER
+    audit_record_id : INT <<NULL>> ' no FK (Audit outside scope)
+    entry_type : VARCHAR(40)
+    direction : VARCHAR(10)
+    amount : DECIMAL(18,2)
+    currency_code : CHAR(3)
+    payment_reference : VARCHAR(64) <<NULL>>
+    reference_type : VARCHAR(40) <<NULL>>
+    reference_id : VARCHAR(64) <<NULL>>
+    note : NVARCHAR(255) <<NULL>>
+    created_at : DATETIME2(3)
+}
+
+entity WALLET_HOLD {
+    * wallet_hold_id : INT <<PK, IDENTITY>>
     --
     wallet_id : INT <<FK>>
-    payment_id : INT <<FK, NULL>>
-    amount : DECIMAL(10,2)
-    entry_type : VARCHAR(30)
-    entry_date : DATETIME
-}
-
-entity REFUND {
-    * refund_id : INT <<PK>>
-    --
-    payment_id : INT <<FK, UNIQUE>>
-    amount : DECIMAL(10,2)
-    reason : VARCHAR(255)
+    payment_id : INT <<NULL>> ' no FK (Payments module outside scope)
+    payment_reference : VARCHAR(64) <<NULL>>
+    hold_operation_id : UNIQUEIDENTIFIER
+    release_operation_id : UNIQUEIDENTIFIER <<NULL>>
+    capture_operation_id : UNIQUEIDENTIFIER <<NULL>>
+    amount : DECIMAL(18,2)
+    currency_code : CHAR(3)
     status : VARCHAR(20)
-    request_date : DATETIME
+    held_at : DATETIME2(3)
+    released_at : DATETIME2(3) <<NULL>>
+    captured_at : DATETIME2(3) <<NULL>>
+    updated_at : DATETIME2(3)
+    note : NVARCHAR(255) <<NULL>>
 }
 
-' Relationships
-
+' Relationships (implemented in this scope)
 USER_ACCOUNT ||--|| WALLET : owns
-
-USER_ACCOUNT ||--o{ PAYMENT : makes
-
-WALLET ||--o{ PAYMENT : used_for
-
-BILLER ||--o{ SERVICE : provides
-
-SERVICE ||--o{ PAYMENT : selected_for
-
 WALLET ||--o{ LEDGER_ENTRY : records
+SYSTEM_ACCOUNT ||--o{ LEDGER_ENTRY : records
+WALLET ||--o{ WALLET_HOLD : reserves
 
-PAYMENT ||--o{ LEDGER_ENTRY : creates
+note bottom of LEDGER_ENTRY
+  Append-only (AC-05.3): DB trigger blocks UPDATE/DELETE.
+  Exactly one owner: wallet_id XOR system_account_id.
+end note
 
-PAYMENT ||--o| REFUND : has
+note bottom of WALLET_HOLD
+  Requires payment_id or payment_reference.
+  Unique active holds / operation IDs enforced by filtered indexes.
+end note
 
+' Out-of-scope tables (owned by other modules): PAYMENT, BILLER, SERVICE, REFUND, AUDIT_RECORD, etc.
 @enduml
