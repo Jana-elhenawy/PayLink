@@ -47,6 +47,20 @@ class NotificationTemplatesTest {
   }
 
   @Test
+  void renderPaymentRefundedIncludesAmountReferenceReasonAndNoCredentials() {
+    String body =
+        templates.renderPaymentRefunded(
+            "PAY-1003", new BigDecimal("152.50"), "Customer refund approved");
+
+    assertTrue(body.contains("PAY-1003"));
+    assertTrue(body.contains("152.50"));
+    assertTrue(body.contains("Customer refund approved"));
+    assertTrue(body.contains("Refund"));
+    assertFalse(body.toLowerCase().contains("password"));
+    assertFalse(body.toLowerCase().contains("token"));
+  }
+
+  @Test
   void rejectsMissingOrBlankFields() {
     assertThrows(
         InvalidNotificationRequestException.class,
