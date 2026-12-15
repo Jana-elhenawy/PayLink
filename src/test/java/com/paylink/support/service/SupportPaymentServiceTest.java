@@ -14,11 +14,15 @@ import com.paylink.notification.dto.NotificationResponse;
 import com.paylink.notification.model.NotificationChannel;
 import com.paylink.notification.model.NotificationStatus;
 import com.paylink.notification.service.NotificationService;
+import com.paylink.support.dto.SupportBillerResponseDto;
+import com.paylink.support.dto.SupportCallbackDto;
 import com.paylink.support.dto.SupportPaymentHistoryResponse;
 import com.paylink.support.dto.SupportPaymentSummaryDto;
+import com.paylink.support.dto.SupportRetryAttemptDto;
 import com.paylink.support.dto.SupportStateTransitionDto;
 import com.paylink.support.exception.PaymentNotFoundException;
 import com.paylink.support.port.SupportBillerHistoryPort;
+import com.paylink.support.port.SupportBillerHistoryPort.BillerHistorySnapshot;
 import com.paylink.support.port.SupportPaymentLookupPort;
 import com.paylink.support.port.SupportPaymentLookupPort.SupportPaymentDetails;
 import com.paylink.support.port.UnavailableSupportBillerHistoryAdapter;
@@ -170,12 +174,58 @@ class SupportPaymentServiceTest {
   }
 
   @Test
-  void throwsPaymentNotFoundWhenReferenceDoesNotExist() {
+  void throwsPaymentNotFoundWhenReferenceDoesNotExistOrIsBlank() {
     when(paymentLookupPort.findByReference("MISSING")).thenReturn(Optional.empty());
 
     PaymentNotFoundException ex =
         assertThrows(PaymentNotFoundException.class, () -> service.getPaymentHistory("MISSING"));
     assertEquals("PAYMENT_NOT_FOUND", ex.getCode());
+    assertThrows(PaymentNotFoundException.class, () -> service.getPaymentHistory("   "));
+  }
+
+  @Test
+  void includesBillerResponsesCallbacksAndRetryAttemptsWhenPresent() {
+    Instant t1 = Instant.parse("2026-12-15T12:00:00Z");
+    SupportBillerHistoryPort populatedBillerPort =
+        ref ->
+            new BillerHistorySnapshot(
+                List.of(new SupportBillerResponseDto("TOPUPNET", "202", "ACCEPTED", "Pending", t1)),
+                List.of(new SupportCallbackDto("EVT-1", "SUCCESS", true, t1.plusSeconds(5))),
+                List.of(
+                    new SupportRetryAttemptDto(
+                        1, "TIMEOUT", "Read timed out", t1.plusSeconds(10))));
+    SupportPaymentService svcWithBiller =
+        new SupportPaymentService(
+            paymentLookupPort, populatedBillerPort, ledgerRepository, notificationService);
+
+    SupportPaymentDetails details =
+        new SupportPaymentDetails(
+            105,
+            "PAY-105",
+            42,
+            "TOPUPNET",
+            "MOBILE_TOPUP",
+            "01000000000",
+            new BigDecimal("100.00"),
+            new BigDecimal("1.50"),
+            new BigDecimal("101.50"),
+            "COMPLETED",
+            null,
+            null,
+            null,
+            t1,
+            t1.plusSeconds(5),
+            List.of());
+    when(paymentLookupPort.findByReference("PAY-105")).thenReturn(Optional.of(details));
+    when(ledgerRepository.findByPaymentReferenceOrderByCreatedAtAscIdAsc("PAY-105"))
+        .thenReturn(List.of());
+    when(notificationService.getByPaymentReference("PAY-105")).thenReturn(List.of());
+
+    SupportPaymentHistoryResponse response = svcWithBiller.getPaymentHistory("PAY-105");
+    assertEquals(1, response.billerResponses().size());
+    assertEquals(1, response.callbacks().size());
+    assertTrue(response.callbacks().get(0).duplicateIgnored());
+    assertEquals(1, response.retryAttempts().size());
   }
 
   @Test
