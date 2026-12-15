@@ -263,4 +263,26 @@ class NotificationServiceTest {
     assertEquals(NotificationStatus.DELIVERED, responses.get(0).status());
     verify(pushProvider).sendPush(eq(5), any());
   }
+
+  @Test
+  void sendRejectsInvalidRequestAndTruncatesLongProviderErrors() {
+    assertThrows(InvalidNotificationRequestException.class, () -> service.send(null));
+    assertThrows(
+        InvalidNotificationRequestException.class,
+        () -> service.send(SendNotificationRequest.paymentFailed("PAY-X", 0, "Reason")));
+
+    String longError = "E".repeat(600);
+    doThrow(new NotificationDeliveryException(longError)).when(smsProvider).sendSms(eq(5), any());
+    doNothing().when(pushProvider).sendPush(eq(5), any());
+
+    List<NotificationResponse> results =
+        service.send(SendNotificationRequest.paymentFailed("PAY-LONG", 5, "Refused"));
+    NotificationResponse sms =
+        results.stream()
+            .filter(r -> r.channel() == NotificationChannel.SMS)
+            .findFirst()
+            .orElseThrow();
+    assertEquals(500, sms.lastError().length());
+    assertEquals(500, sms.attemptHistory().get(0).errorMessage().length());
+  }
 }

@@ -141,6 +141,18 @@ class AccountBlockServiceTest {
   }
 
   @Test
+  void oversizedReasonOrMissingCallerIsRejected() {
+    String tooLong = "x".repeat(256);
+    assertThrows(
+        InvalidAccountActionException.class, () -> service.block(42, tooLong, SUPPORT_USER));
+    assertThrows(
+        InvalidAccountActionException.class, () -> service.block(42, "Valid reason", null));
+    assertThrows(
+        InvalidAccountActionException.class, () -> service.unblock(42, "Valid reason", null));
+    verifyNoInteractions(accountRepository, auditService);
+  }
+
+  @Test
   void noOpVelocityBlockAdapterExecutesSafely() {
     new NoOpVelocityBlockClearAdapter().clearActiveVelocityBlock(42);
   }

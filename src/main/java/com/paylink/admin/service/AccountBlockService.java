@@ -41,6 +41,7 @@ public class AccountBlockService {
 
   @Transactional
   public AccountBlockResponse block(Integer userId, String reason, CurrentUser caller) {
+    validateCaller(caller);
     String trimmedReason = validateReason(reason);
     UserAccount account = loadAccount(userId);
 
@@ -77,6 +78,7 @@ public class AccountBlockService {
 
   @Transactional
   public AccountBlockResponse unblock(Integer userId, String reason, CurrentUser caller) {
+    validateCaller(caller);
     String trimmedReason = validateReason(reason);
     UserAccount account = loadAccount(userId);
     boolean wasBlocked = account.isBlocked();
@@ -110,10 +112,20 @@ public class AccountBlockService {
         .orElseThrow(() -> new AccountNotFoundException(userId));
   }
 
+  private static void validateCaller(CurrentUser caller) {
+    if (caller == null) {
+      throw new InvalidAccountActionException("caller is required");
+    }
+  }
+
   private static String validateReason(String reason) {
     if (reason == null || reason.isBlank()) {
       throw new InvalidAccountActionException("reason is required");
     }
-    return reason.trim();
+    String trimmed = reason.trim();
+    if (trimmed.length() > 255) {
+      throw new InvalidAccountActionException("reason must not exceed 255 characters");
+    }
+    return trimmed;
   }
 }
