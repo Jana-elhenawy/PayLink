@@ -37,3 +37,14 @@ management:
 
 server:
   port: 8080
+
+paylink:
+  notifications:
+    max-retries: 3
+    retry-interval: PT1M
+    poll-interval-ms: 5000
+    scheduling-enabled: true
+    sms:
+      fail-always: false
+    push:
+      fail-always: false

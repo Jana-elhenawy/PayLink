@@ -1,0 +1,29 @@
+package com.paylink.notification.config;
+
+import java.time.Clock;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
+
+/** Enables {@link NotificationProperties} and scheduled notification retries. */
+@Configuration
+@EnableConfigurationProperties(NotificationProperties.class)
+public class NotificationConfig {
+
+  @Bean
+  @ConditionalOnMissingBean(Clock.class)
+  public Clock notificationClock() {
+    return Clock.systemUTC();
+  }
+
+  @Configuration
+  @EnableScheduling
+  @ConditionalOnProperty(
+      name = "paylink.notifications.scheduling-enabled",
+      havingValue = "true",
+      matchIfMissing = true)
+  static class SchedulingConfig {}
+}
