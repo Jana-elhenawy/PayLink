@@ -51,6 +51,17 @@ public class NotificationTemplates {
         paymentReference.trim(), reason.trim());
   }
 
+  public String renderPaymentRefunded(
+      String paymentReference, BigDecimal refundedAmount, String reason) {
+    requireNonBlank(paymentReference, "paymentReference");
+    requireNonNull(refundedAmount, "refundedAmount");
+    requireNonBlank(reason, "reason");
+
+    return String.format(
+        "PayLink: Refund of %s EGP for payment %s completed (%s).",
+        formatMoney(refundedAmount), paymentReference.trim(), reason.trim());
+  }
+
   private static String formatMoney(BigDecimal value) {
     return value.setScale(2, RoundingMode.HALF_UP).toPlainString();
   }
