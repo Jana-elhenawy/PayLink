@@ -1,5 +1,6 @@
 package com.paylink.payment.port;
 
+import java.math.BigDecimal;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,19 +18,19 @@ public class PaymentPortConfiguration {
   WalletPort fallbackWalletPort() {
     return new WalletPort() {
       @Override
-      public HoldFundsResult holdFunds(HoldFundsCommand command) {
+      public HoldFundsResult holdFunds(Integer walletId, Integer paymentId, BigDecimal amount) {
         throw new UnsupportedOperationException(
             "WalletPort bean is not yet provided by the Wallet module.");
       }
 
       @Override
-      public void captureHold(CaptureHoldCommand command) {
+      public void captureHold(Integer paymentId) {
         throw new UnsupportedOperationException(
             "WalletPort bean is not yet provided by the Wallet module.");
       }
 
       @Override
-      public void releaseHold(ReleaseHoldCommand command) {
+      public void releaseHold(Integer paymentId) {
         throw new UnsupportedOperationException(
             "WalletPort bean is not yet provided by the Wallet module.");
       }

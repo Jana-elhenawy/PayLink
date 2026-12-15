@@ -10,18 +10,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.paylink.common.exception.GlobalExceptionHandler;
 import com.paylink.payment.dto.BillInquiryResponse;
 import com.paylink.payment.dto.PaymentResponse;
+import com.paylink.payment.dto.PaymentStateTransitionDto;
+import com.paylink.payment.dto.PaymentStatusResponse;
 import com.paylink.payment.exception.IdempotencyKeyReusedException;
 import com.paylink.payment.exception.PaymentNotFoundException;
+import com.paylink.payment.exception.PaymentRejectedException;
 import com.paylink.payment.model.PaymentStatus;
 import com.paylink.payment.service.PaymentService;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.UUID;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -70,9 +74,9 @@ class PaymentControllerTest {
   @Test
   @DisplayName("POST /api/v1/payments accepts Idempotency-Key header and returns payment")
   void shouldCreatePaymentUsingHeaderIdempotencyKey() throws Exception {
-    UUID id = UUID.randomUUID();
-    UUID userId = UUID.randomUUID();
-    UUID walletId = UUID.randomUUID();
+    Integer id = 101;
+    Integer userId = 1;
+    Integer walletId = 10;
     when(paymentService.createPayment(any()))
         .thenReturn(
             new PaymentResponse(
@@ -102,8 +106,8 @@ class PaymentControllerTest {
                 .content(
                     """
                     {
-                      "userId": "%s",
-                      "walletId": "%s",
+                      "userId": %d,
+                      "walletId": %d,
                       "billerCode": "ELECTROCO",
                       "serviceCode": "ELECTRICITY_BILL",
                       "accountIdentifier": "MTR-123",
@@ -112,6 +116,7 @@ class PaymentControllerTest {
                     """
                         .formatted(userId, walletId)))
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(101))
         .andExpect(jsonPath("$.reference").value("PAY-CTRL-1"))
         .andExpect(jsonPath("$.status").value("COMPLETED"));
   }
@@ -119,8 +124,8 @@ class PaymentControllerTest {
   @Test
   @DisplayName("POST /api/v1/payments maps IdempotencyKeyReusedException to 409 API error")
   void shouldMapIdempotencyConflictTo409() throws Exception {
-    UUID userId = UUID.randomUUID();
-    UUID walletId = UUID.randomUUID();
+    Integer userId = 1;
+    Integer walletId = 10;
     when(paymentService.createPayment(any())).thenThrow(new IdempotencyKeyReusedException("dup-1"));
 
     mockMvc
@@ -131,8 +136,8 @@ class PaymentControllerTest {
                 .content(
                     """
                     {
-                      "userId": "%s",
-                      "walletId": "%s",
+                      "userId": %d,
+                      "walletId": %d,
                       "billerCode": "ELECTROCO",
                       "serviceCode": "ELECTRICITY_BILL",
                       "accountIdentifier": "MTR-123",
@@ -146,6 +151,60 @@ class PaymentControllerTest {
   }
 
   @Test
+  @DisplayName("GET /api/v1/payments/{id} and /status retrieve payment by Integer ID")
+  void shouldGetPaymentAndStatusByIntegerId() throws Exception {
+    when(paymentService.getPaymentById(101))
+        .thenReturn(
+            new PaymentResponse(
+                101,
+                "PAY-GET-101",
+                "idem-101",
+                1,
+                10,
+                "ELECTROCO",
+                "ELECTRICITY_BILL",
+                "MTR-123",
+                new BigDecimal("100.00"),
+                new BigDecimal("0.00"),
+                new BigDecimal("100.00"),
+                "EGP",
+                PaymentStatus.COMPLETED,
+                null,
+                null,
+                Instant.now(),
+                Instant.now()));
+
+    when(paymentService.getPaymentStatusById(101))
+        .thenReturn(
+            new PaymentStatusResponse(
+                101,
+                "PAY-GET-101",
+                PaymentStatus.COMPLETED,
+                null,
+                null,
+                Instant.now(),
+                List.of(
+                    new PaymentStateTransitionDto(
+                        null,
+                        PaymentStatus.INITIATED,
+                        "PAYMENT_INITIATED",
+                        "Payment created",
+                        Instant.now()))));
+
+    mockMvc
+        .perform(get("/api/v1/payments/101"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(101))
+        .andExpect(jsonPath("$.reference").value("PAY-GET-101"));
+
+    mockMvc
+        .perform(get("/api/v1/payments/101/status"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(101))
+        .andExpect(jsonPath("$.status").value("COMPLETED"));
+  }
+
+  @Test
   @DisplayName("GET /api/v1/payments/reference/{ref} returns 404 API error when missing")
   void shouldReturn404WhenPaymentMissing() throws Exception {
     when(paymentService.getPaymentByReference("MISSING-REF"))
@@ -156,5 +215,58 @@ class PaymentControllerTest {
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("PAYMENT_NOT_FOUND"))
         .andExpect(jsonPath("$.status").value(404));
+  }
+
+  @Test
+  @DisplayName("POST /api/v1/payments maps a blocked-account rejection to 403")
+  void shouldMapBlockedAccountTo403() throws Exception {
+    when(paymentService.createPayment(any()))
+        .thenThrow(
+            new PaymentRejectedException(
+                "ACCOUNT_BLOCKED", "Account is temporarily blocked", HttpStatus.FORBIDDEN));
+
+    mockMvc
+        .perform(
+            post("/api/v1/payments")
+                .header("Idempotency-Key", "blocked-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(paymentRequestBody()))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCOUNT_BLOCKED"))
+        .andExpect(jsonPath("$.status").value(403));
+  }
+
+  @Test
+  @DisplayName("POST /api/v1/payments maps a velocity rejection to 429")
+  void shouldMapVelocityRejectionTo429() throws Exception {
+    when(paymentService.createPayment(any()))
+        .thenThrow(
+            new PaymentRejectedException(
+                "VELOCITY_LIMIT_EXCEEDED",
+                "Too many payment attempts",
+                HttpStatus.TOO_MANY_REQUESTS));
+
+    mockMvc
+        .perform(
+            post("/api/v1/payments")
+                .header("Idempotency-Key", "velocity-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(paymentRequestBody()))
+        .andExpect(status().isTooManyRequests())
+        .andExpect(jsonPath("$.code").value("VELOCITY_LIMIT_EXCEEDED"))
+        .andExpect(jsonPath("$.status").value(429));
+  }
+
+  private static String paymentRequestBody() {
+    return """
+        {
+          "userId": 1,
+          "walletId": 10,
+          "billerCode": "ELECTROCO",
+          "serviceCode": "ELECTRICITY_BILL",
+          "accountIdentifier": "MTR-123",
+          "amount": 100.00
+        }
+        """;
   }
 }

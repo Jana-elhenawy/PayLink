@@ -8,7 +8,6 @@ import com.paylink.payment.dto.PaymentStatusResponse;
 import com.paylink.payment.exception.InvalidPaymentRequestException;
 import com.paylink.payment.service.PaymentService;
 import jakarta.validation.Valid;
-import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -44,7 +43,7 @@ public class PaymentController {
   }
 
   @GetMapping("/{id}")
-  public ResponseEntity<PaymentResponse> getPaymentById(@PathVariable UUID id) {
+  public ResponseEntity<PaymentResponse> getPaymentById(@PathVariable Integer id) {
     return ResponseEntity.ok(paymentService.getPaymentById(id));
   }
 
@@ -54,7 +53,7 @@ public class PaymentController {
   }
 
   @GetMapping("/{id}/status")
-  public ResponseEntity<PaymentStatusResponse> getPaymentStatusById(@PathVariable UUID id) {
+  public ResponseEntity<PaymentStatusResponse> getPaymentStatusById(@PathVariable Integer id) {
     return ResponseEntity.ok(paymentService.getPaymentStatusById(id));
   }
 

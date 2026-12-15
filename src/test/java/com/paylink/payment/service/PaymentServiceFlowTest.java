@@ -3,18 +3,22 @@ package com.paylink.payment.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.paylink.payment.commission.service.AgentCommissionService;
 import com.paylink.payment.dto.BillInquiryRequest;
 import com.paylink.payment.dto.BillInquiryResponse;
 import com.paylink.payment.dto.CreatePaymentRequest;
 import com.paylink.payment.dto.PaymentResponse;
 import com.paylink.payment.dto.PaymentStatusResponse;
 import com.paylink.payment.exception.PaymentNotFoundException;
+import com.paylink.payment.fraud.PaymentValidationChain;
 import com.paylink.payment.model.Payment;
 import com.paylink.payment.model.PaymentStatus;
 import com.paylink.payment.port.BillerPort;
@@ -25,22 +29,21 @@ import com.paylink.payment.port.BillerPort.BillerPaymentCommand;
 import com.paylink.payment.port.BillerPort.BillerPaymentResult;
 import com.paylink.payment.port.FeeCalculationPort;
 import com.paylink.payment.port.WalletPort;
-import com.paylink.payment.port.WalletPort.CaptureHoldCommand;
-import com.paylink.payment.port.WalletPort.HoldFundsCommand;
 import com.paylink.payment.port.WalletPort.HoldFundsResult;
-import com.paylink.payment.port.WalletPort.ReleaseHoldCommand;
 import com.paylink.payment.repository.PaymentRepository;
+import com.paylink.payment.usage.service.DailyUsageService;
 import java.math.BigDecimal;
 import java.util.Optional;
-import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class PaymentServiceFlowTest {
@@ -49,6 +52,9 @@ class PaymentServiceFlowTest {
   @Mock private PaymentPersistenceService persistenceService;
   @Mock private WalletPort walletPort;
   @Mock private BillerPort billerPort;
+  @Mock private PaymentValidationChain validationChain;
+  @Mock private AgentCommissionService agentCommissionService;
+  @Mock private DailyUsageService dailyUsageService;
 
   private FeeCalculationPort stubFeeCalculationPort;
   private PaymentService paymentService;
@@ -63,11 +69,20 @@ class PaymentServiceFlowTest {
             walletPort,
             billerPort,
             stubFeeCalculationPort,
+            validationChain,
+            agentCommissionService,
+            dailyUsageService,
             new RequestHashCalculator());
 
+    AtomicInteger idSequence = new AtomicInteger(100);
     lenient()
         .when(persistenceService.createInitiatedPayment(any()))
-        .thenAnswer(invocation -> invocation.getArgument(0));
+        .thenAnswer(
+            invocation -> {
+              Payment payment = invocation.getArgument(0);
+              ReflectionTestUtils.setField(payment, "id", idSequence.incrementAndGet());
+              return payment;
+            });
     lenient()
         .when(persistenceService.save(any()))
         .thenAnswer(invocation -> invocation.getArgument(0));
@@ -105,10 +120,12 @@ class PaymentServiceFlowTest {
   }
 
   @Test
-  @DisplayName("Successful payment holds funds, sends to biller, captures hold, and completes")
+  @DisplayName(
+      "Successful payment persists INITIATED first, holds funds with paymentId, sends to biller,"
+          + " captures hold, and completes")
   void shouldCompletePaymentWhenBillerConfirms() {
-    UUID userId = UUID.randomUUID();
-    UUID walletId = UUID.randomUUID();
+    Integer userId = 1;
+    Integer walletId = 10;
     CreatePaymentRequest request =
         new CreatePaymentRequest(
             "idem-happy-1",
@@ -120,24 +137,25 @@ class PaymentServiceFlowTest {
             new BigDecimal("350.00"));
 
     when(paymentRepository.findByIdempotencyKey("idem-happy-1")).thenReturn(Optional.empty());
-    when(walletPort.holdFunds(any(HoldFundsCommand.class)))
+    when(walletPort.holdFunds(eq(walletId), eq(101), eq(new BigDecimal("350.00"))))
         .thenReturn(new HoldFundsResult(true, "HOLD-001", null, null));
     when(billerPort.submitPayment(any(BillerPaymentCommand.class)))
         .thenReturn(new BillerPaymentResult(BillerOutcome.CONFIRMED, "ELC-TX-1", null, null));
 
     PaymentResponse response = paymentService.createPayment(request);
 
+    assertThat(response.id()).isEqualTo(101);
     assertThat(response.status()).isEqualTo(PaymentStatus.COMPLETED);
     assertThat(response.billAmount()).isEqualByComparingTo("350.00");
     assertThat(response.fee()).isEqualByComparingTo("0.00");
     assertThat(response.totalAmount()).isEqualByComparingTo("350.00");
     assertThat(response.reference()).isNotBlank();
 
-    ArgumentCaptor<CaptureHoldCommand> captureCaptor =
-        ArgumentCaptor.forClass(CaptureHoldCommand.class);
-    verify(walletPort).captureHold(captureCaptor.capture());
-    assertThat(captureCaptor.getValue().holdReference()).isEqualTo("HOLD-001");
-    assertThat(captureCaptor.getValue().amount()).isEqualByComparingTo("350.00");
+    InOrder order = inOrder(persistenceService, walletPort, billerPort);
+    order.verify(persistenceService).createInitiatedPayment(any(Payment.class));
+    order.verify(walletPort).holdFunds(walletId, 101, new BigDecimal("350.00"));
+    order.verify(billerPort).submitPayment(any(BillerPaymentCommand.class));
+    order.verify(walletPort).captureHold(101);
     verify(walletPort, never()).releaseHold(any());
   }
 
@@ -147,15 +165,15 @@ class PaymentServiceFlowTest {
     CreatePaymentRequest request =
         new CreatePaymentRequest(
             "idem-insuff-1",
-            UUID.randomUUID(),
-            UUID.randomUUID(),
+            2,
+            20,
             "ELECTROCO",
             "ELECTRICITY_BILL",
             "MTR-12345",
             new BigDecimal("500.00"));
 
     when(paymentRepository.findByIdempotencyKey("idem-insuff-1")).thenReturn(Optional.empty());
-    when(walletPort.holdFunds(any(HoldFundsCommand.class)))
+    when(walletPort.holdFunds(20, 101, new BigDecimal("500.00")))
         .thenReturn(
             new HoldFundsResult(
                 false, null, "INSUFFICIENT_FUNDS", "Available wallet balance is insufficient"));
@@ -170,20 +188,15 @@ class PaymentServiceFlowTest {
   }
 
   @Test
-  @DisplayName("Biller refusal transitions SentToBiller -> Failed without auto-refunding in Part 1")
-  void shouldFailWithoutAutoRefundingWhenBillerRefuses() {
+  @DisplayName(
+      "Biller refusal transitions SentToBiller -> Failed and immediately releases the held funds")
+  void shouldFailAndReleaseHoldWhenBillerRefuses() {
     CreatePaymentRequest request =
         new CreatePaymentRequest(
-            "idem-refused-1",
-            UUID.randomUUID(),
-            UUID.randomUUID(),
-            "AQUACO",
-            "WATER_BILL",
-            "ACC-77",
-            new BigDecimal("120.00"));
+            "idem-refused-1", 3, 30, "AQUACO", "WATER_BILL", "ACC-77", new BigDecimal("120.00"));
 
     when(paymentRepository.findByIdempotencyKey("idem-refused-1")).thenReturn(Optional.empty());
-    when(walletPort.holdFunds(any(HoldFundsCommand.class)))
+    when(walletPort.holdFunds(30, 101, new BigDecimal("120.00")))
         .thenReturn(new HoldFundsResult(true, "HOLD-AQUA-1", null, null));
     when(billerPort.submitPayment(any(BillerPaymentCommand.class)))
         .thenReturn(
@@ -194,7 +207,7 @@ class PaymentServiceFlowTest {
 
     assertThat(response.status()).isEqualTo(PaymentStatus.FAILED);
     assertThat(response.reasonCode()).isEqualTo("BILLER_REFUSED");
-    verify(walletPort, never()).releaseHold(any());
+    verify(walletPort).releaseHold(101);
     verify(walletPort, never()).captureHold(any());
   }
 
@@ -207,29 +220,24 @@ class PaymentServiceFlowTest {
             "PAY-FAIL-1",
             "idem-fail-1",
             "hash-fail-1",
-            UUID.randomUUID(),
-            UUID.randomUUID(),
+            4,
+            40,
             "AQUACO",
             "WATER_BILL",
             "ACC-77",
             new BigDecimal("120.00"),
             new BigDecimal("0.00"));
+    ReflectionTestUtils.setField(failedPayment, "id", 777);
     failedPayment.holdFunds("HOLD-AQUA-1", "WALLET_HOLD_CONFIRMED");
     failedPayment.sendToBiller("BILLER_DISPATCHED");
     failedPayment.fail("BILLER_REFUSED", "Amount exceeds bill balance", "E_OVER", "BILLER_REFUSED");
 
-    when(paymentRepository.findById(failedPayment.getId())).thenReturn(Optional.of(failedPayment));
+    when(paymentRepository.findById(777)).thenReturn(Optional.of(failedPayment));
 
-    PaymentResponse response =
-        paymentService.releaseHoldForFailedPayment(failedPayment.getId(), "HOLD_RELEASED");
+    PaymentResponse response = paymentService.releaseHoldForFailedPayment(777, "HOLD_RELEASED");
 
     assertThat(response.status()).isEqualTo(PaymentStatus.REFUNDED);
-
-    ArgumentCaptor<ReleaseHoldCommand> releaseCaptor =
-        ArgumentCaptor.forClass(ReleaseHoldCommand.class);
-    verify(walletPort).releaseHold(releaseCaptor.capture());
-    assertThat(releaseCaptor.getValue().holdReference()).isEqualTo("HOLD-AQUA-1");
-    assertThat(releaseCaptor.getValue().amount()).isEqualByComparingTo("120.00");
+    verify(walletPort).releaseHold(777);
   }
 
   @Test
@@ -238,15 +246,15 @@ class PaymentServiceFlowTest {
     CreatePaymentRequest request =
         new CreatePaymentRequest(
             "idem-timeout-ex-1",
-            UUID.randomUUID(),
-            UUID.randomUUID(),
+            5,
+            50,
             "ELECTROCO",
             "ELECTRICITY_BILL",
             "MTR-999",
             new BigDecimal("200.00"));
 
     when(paymentRepository.findByIdempotencyKey("idem-timeout-ex-1")).thenReturn(Optional.empty());
-    when(walletPort.holdFunds(any(HoldFundsCommand.class)))
+    when(walletPort.holdFunds(50, 101, new BigDecimal("200.00")))
         .thenReturn(new HoldFundsResult(true, "HOLD-EXC-1", null, null));
     when(billerPort.submitPayment(any(BillerPaymentCommand.class)))
         .thenThrow(new IllegalStateException("Read timed out"));
@@ -264,15 +272,15 @@ class PaymentServiceFlowTest {
     CreatePaymentRequest request =
         new CreatePaymentRequest(
             "idem-unknown-1",
-            UUID.randomUUID(),
-            UUID.randomUUID(),
+            6,
+            60,
             "ELECTROCO",
             "ELECTRICITY_BILL",
             "MTR-999",
             new BigDecimal("200.00"));
 
     when(paymentRepository.findByIdempotencyKey("idem-unknown-1")).thenReturn(Optional.empty());
-    when(walletPort.holdFunds(any(HoldFundsCommand.class)))
+    when(walletPort.holdFunds(60, 101, new BigDecimal("200.00")))
         .thenReturn(new HoldFundsResult(true, "HOLD-UNK-1", null, null));
     when(billerPort.submitPayment(any(BillerPaymentCommand.class)))
         .thenReturn(new BillerPaymentResult(BillerOutcome.UNKNOWN, null, null, "Biller timed out"));
@@ -290,15 +298,15 @@ class PaymentServiceFlowTest {
     CreatePaymentRequest request =
         new CreatePaymentRequest(
             "idem-topup-1",
-            UUID.randomUUID(),
-            UUID.randomUUID(),
+            7,
+            70,
             "TOPUPNET",
             "MOBILE_TOPUP",
             "01012345678",
             new BigDecimal("100.00"));
 
     when(paymentRepository.findByIdempotencyKey("idem-topup-1")).thenReturn(Optional.empty());
-    when(walletPort.holdFunds(any(HoldFundsCommand.class)))
+    when(walletPort.holdFunds(70, 101, new BigDecimal("100.00")))
         .thenReturn(new HoldFundsResult(true, "HOLD-TOP-1", null, null));
     when(billerPort.submitPayment(any(BillerPaymentCommand.class)))
         .thenReturn(new BillerPaymentResult(BillerOutcome.ACCEPTED, "TOP-REQ-1", null, null));
@@ -318,27 +326,28 @@ class PaymentServiceFlowTest {
             "PAY-LOOKUP-1",
             "idem-lookup-1",
             "hash-lookup-1",
-            UUID.randomUUID(),
-            UUID.randomUUID(),
+            8,
+            80,
             "ELECTROCO",
             "ELECTRICITY_BILL",
             "MTR-111",
             new BigDecimal("150.00"),
             new BigDecimal("0.00"));
+    ReflectionTestUtils.setField(payment, "id", 888);
     payment.holdFunds("HOLD-L1", "WALLET_HOLD_CONFIRMED");
     payment.sendToBiller("BILLER_DISPATCHED");
     payment.complete("ELC-L1", "BILLER_CONFIRMED");
 
-    UUID paymentId = payment.getId();
-    when(paymentRepository.findById(paymentId)).thenReturn(Optional.of(payment));
+    when(paymentRepository.findById(888)).thenReturn(Optional.of(payment));
     when(paymentRepository.findByReference("PAY-LOOKUP-1")).thenReturn(Optional.of(payment));
 
-    PaymentResponse byId = paymentService.getPaymentById(paymentId);
+    PaymentResponse byId = paymentService.getPaymentById(888);
     PaymentResponse byRef = paymentService.getPaymentByReference("PAY-LOOKUP-1");
     PaymentStatusResponse status = paymentService.getPaymentStatusByReference("PAY-LOOKUP-1");
 
     assertThat(byId.reference()).isEqualTo("PAY-LOOKUP-1");
-    assertThat(byRef.id()).isEqualTo(paymentId);
+    assertThat(byRef.id()).isEqualTo(888);
+    assertThat(status.id()).isEqualTo(888);
     assertThat(status.status()).isEqualTo(PaymentStatus.COMPLETED);
     assertThat(status.transitions()).hasSize(4);
   }
@@ -346,10 +355,9 @@ class PaymentServiceFlowTest {
   @Test
   @DisplayName("Throws PaymentNotFoundException when payment does not exist")
   void shouldThrowPaymentNotFoundWhenMissing() {
-    UUID missingId = UUID.randomUUID();
-    when(paymentRepository.findById(missingId)).thenReturn(Optional.empty());
+    when(paymentRepository.findById(9999)).thenReturn(Optional.empty());
 
-    assertThatThrownBy(() -> paymentService.getPaymentById(missingId))
+    assertThatThrownBy(() -> paymentService.getPaymentById(9999))
         .isInstanceOf(PaymentNotFoundException.class);
   }
 }

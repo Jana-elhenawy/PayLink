@@ -1,18 +1,21 @@
 -- PayLink Part 1: Payment Core Schema (Microsoft SQL Server / T-SQL)
+-- Aligned with Jana's schema standard: INT IDENTITY(1,1) internal IDs and DECIMAL(18, 2) money.
+-- Note: user_id and wallet_id correspond to USER_ACCOUNT(user_id) and WALLET(wallet_id)
+-- when Wallet/Database migrations are integrated.
 
 CREATE TABLE payments (
-    id UNIQUEIDENTIFIER NOT NULL,
+    id INT IDENTITY(1,1) NOT NULL,
     reference VARCHAR(64) NOT NULL,
     idempotency_key VARCHAR(128) NOT NULL,
     request_hash VARCHAR(64) NOT NULL,
-    user_id UNIQUEIDENTIFIER NOT NULL,
-    wallet_id UNIQUEIDENTIFIER NOT NULL,
+    user_id INT NOT NULL,
+    wallet_id INT NOT NULL,
     biller_code VARCHAR(50) NOT NULL,
     service_code VARCHAR(50) NOT NULL,
     account_identifier VARCHAR(100) NOT NULL,
-    bill_amount DECIMAL(19, 2) NOT NULL,
-    fee_amount DECIMAL(19, 2) NOT NULL,
-    total_amount DECIMAL(19, 2) NOT NULL,
+    bill_amount DECIMAL(18, 2) NOT NULL,
+    fee_amount DECIMAL(18, 2) NOT NULL,
+    total_amount DECIMAL(18, 2) NOT NULL,
     status VARCHAR(30) NOT NULL,
     hold_reference VARCHAR(64) NULL,
     biller_transaction_reference VARCHAR(100) NULL,
@@ -32,11 +35,12 @@ CREATE TABLE payments (
 );
 
 CREATE INDEX ix_payments_user_id_created_at ON payments (user_id, created_at DESC);
+CREATE INDEX ix_payments_wallet_id ON payments (wallet_id);
 CREATE INDEX ix_payments_status ON payments (status);
 
 CREATE TABLE payment_state_transitions (
-    id UNIQUEIDENTIFIER NOT NULL,
-    payment_id UNIQUEIDENTIFIER NOT NULL,
+    id INT IDENTITY(1,1) NOT NULL,
+    payment_id INT NOT NULL,
     from_state VARCHAR(30) NULL,
     to_state VARCHAR(30) NOT NULL,
     trigger_event VARCHAR(100) NOT NULL,
