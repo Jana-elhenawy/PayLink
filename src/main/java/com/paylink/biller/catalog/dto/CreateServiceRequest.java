@@ -16,11 +16,4 @@ public record CreateServiceRequest(
     @NotEmpty List<@NotBlank String> requiredFields,
     @NotNull @DecimalMin("0.01") BigDecimal minAmount,
     @NotNull @DecimalMin("0.01") BigDecimal maxAmount,
-    boolean inquirySupported) {
-
-  public CreateServiceRequest {
-    if (minAmount == null || maxAmount == null) {
-      throw new IllegalArgumentException("Amount limits must not be null");
-    }
-  }
-}
+    boolean inquirySupported) {}

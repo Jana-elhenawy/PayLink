@@ -111,24 +111,42 @@ public class MockBillerController {
     if (body == null || !body.contains("soapenv:Envelope")) {
       return xml(HttpStatus.OK, "<not-a-soap-envelope");
     }
+    boolean inquiry = body.contains("<aq:" + config.getInquiryOperation());
     String status =
         is(scenario, "REFUSED")
             ? firstCsv(config.getRefusedCodes(), "REFUSED")
             : firstCsv(config.getSuccessCodes(), "CONFIRMED");
     String errorCode = is(scenario, "REFUSED") ? status : "";
     String errorMessage = is(scenario, "REFUSED") ? "Mock AquaCo refusal" : "";
+    String amount = extractAmount(body);
+    if (amount == null) {
+      amount = inquiry ? "120.00" : "0.00";
+    }
     String xml =
         "<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\">"
             + "<soapenv:Body><Response>"
             + element(config.getResponseElements().get("status"), status)
             + element(config.getResponseElements().get("reference"), "MOCK-AQUA-1")
-            + element(
-                config.getResponseElements().get("amount"),
-                body.contains("<aq:AmountEgp>") ? "120.00" : "0.00")
+            + element(config.getResponseElements().get("amount"), amount)
             + element(config.getResponseElements().get("error-code"), errorCode)
             + element(config.getResponseElements().get("error-message"), errorMessage)
             + "</Response></soapenv:Body></soapenv:Envelope>";
     return xml(HttpStatus.OK, xml);
+  }
+
+  private String extractAmount(String body) {
+    String tag = properties.getAquaco().getRequestElements().get("amount");
+    if (tag == null || tag.isBlank()) {
+      return null;
+    }
+    String open = "<aq:" + tag + ">";
+    String close = "</aq:" + tag + ">";
+    int start = body.indexOf(open);
+    int end = body.indexOf(close);
+    if (start < 0 || end < 0 || end <= start + open.length()) {
+      return null;
+    }
+    return body.substring(start + open.length(), end).trim();
   }
 
   @PostMapping(path = "/topupnet/payment", consumes = MediaType.APPLICATION_JSON_VALUE)

@@ -4,6 +4,7 @@ import com.paylink.biller.callback.service.TopUpNetCallbackService;
 import com.paylink.biller.config.BillerIntegrationProperties;
 import com.paylink.biller.contract.CallbackHandlingResult;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Provider callback endpoints. These are authenticated by provider signatures, not user roles. */
 @RestController
+@Profile("billers")
 @RequestMapping("/api/v1/billers/callbacks")
 public class BillerCallbackController {
 

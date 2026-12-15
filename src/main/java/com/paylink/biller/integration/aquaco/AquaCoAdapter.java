@@ -14,6 +14,7 @@ import com.paylink.payment.port.BillerPort.BillerPaymentCommand;
 import com.paylink.payment.port.BillerPort.BillerPaymentResult;
 import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -22,6 +23,7 @@ import java.util.Optional;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.w3c.dom.Document;
@@ -34,6 +36,7 @@ import org.w3c.dom.NodeList;
  * provider contract. Defaults in application-billers.yml are for the local mock only.
  */
 @Component
+@Profile("billers")
 public class AquaCoAdapter implements BillerAdapter {
 
   public static final String PROVIDER_CODE = "AQUACO";
@@ -87,7 +90,7 @@ public class AquaCoAdapter implements BillerAdapter {
           command.billerCode(),
           command.serviceCode(),
           command.accountIdentifier(),
-          new BigDecimal(amount).setScale(2),
+          new BigDecimal(amount).setScale(2, RoundingMode.UNNECESSARY),
           reference,
           true,
           null,
@@ -101,6 +104,15 @@ public class AquaCoAdapter implements BillerAdapter {
   @Override
   public BillerPaymentResult submitPayment(BillerPaymentCommand command, BillerRouting routing) {
     BillerIntegrationProperties.AquaCo config = properties.getAquaco();
+    if (command.amount() == null
+        || command.amount().compareTo(BigDecimal.ZERO) <= 0
+        || command.amount().stripTrailingZeros().scale() > 2) {
+      return new BillerPaymentResult(
+          BillerOutcome.REFUSED,
+          null,
+          "INVALID_INPUT",
+          "Positive two-decimal payment amount is required.");
+    }
     Optional<BigDecimal> inquired =
         inquiryAmountCache.find(
             command.billerCode(), command.serviceCode(), command.accountIdentifier());
@@ -118,7 +130,10 @@ public class AquaCoAdapter implements BillerAdapter {
             config.getPaymentOperation(),
             element(config, "reference", command.paymentReference())
                 + element(config, "account", command.accountIdentifier())
-                + element(config, "amount", command.amount().setScale(2).toPlainString()));
+                + element(
+                    config,
+                    "amount",
+                    command.amount().setScale(2, RoundingMode.UNNECESSARY).toPlainString()));
     try {
       Document response = parse(send(routing, config, request));
       if (hasFault(response)) {
@@ -130,10 +145,14 @@ public class AquaCoAdapter implements BillerAdapter {
       String errorMessage = value(response, config, "error-message");
       String reference = value(response, config, "reference");
       if (codes(config.getSuccessCodes()).contains(upper(status))) {
+        inquiryAmountCache.remove(
+            command.billerCode(), command.serviceCode(), command.accountIdentifier());
         return new BillerPaymentResult(BillerOutcome.CONFIRMED, reference, null, null);
       }
       if (codes(config.getRefusedCodes()).contains(upper(status))
           || codes(config.getRefusedCodes()).contains(upper(errorCode))) {
+        inquiryAmountCache.remove(
+            command.billerCode(), command.serviceCode(), command.accountIdentifier());
         return new BillerPaymentResult(BillerOutcome.REFUSED, reference, errorCode, errorMessage);
       }
       return new BillerPaymentResult(
@@ -266,7 +285,7 @@ public class AquaCoAdapter implements BillerAdapter {
   private static List<String> codes(String csv) {
     return java.util.Arrays.stream(csv.split(","))
         .map(String::trim)
-        .map(String::toUpperCase)
+        .map(s -> s.toUpperCase(Locale.ROOT))
         .filter(s -> !s.isEmpty())
         .toList();
   }

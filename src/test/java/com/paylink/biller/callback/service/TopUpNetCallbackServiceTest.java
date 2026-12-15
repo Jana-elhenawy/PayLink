@@ -185,14 +185,62 @@ class TopUpNetCallbackServiceTest {
             .handle(sign(accepted), accepted.getBytes(StandardCharsets.UTF_8)));
     ArgumentCaptor<CallbackEventEntity> saved = ArgumentCaptor.forClass(CallbackEventEntity.class);
     verify(writer).save(saved.capture());
+    assertEquals("ACCEPTED", saved.getValue().getOutcome());
+    assertEquals(CallbackHandlingResult.IGNORED.name(), saved.getValue().getProcessingStatus());
     assertEquals("CALLBACK_ACCEPTED_NO_STATE_CHANGE", saved.getValue().getReasonCode());
+    assertFalse(saved.getValue().isConflictFlag());
 
     String unmapped = payload("PAY-1", "FUTURE_STATUS", "EVENT-U");
     assertEquals(
         CallbackHandlingResult.IGNORED,
         service(Optional.empty())
             .handle(sign(unmapped), unmapped.getBytes(StandardCharsets.UTF_8)));
+    ArgumentCaptor<CallbackEventEntity> saved2 = ArgumentCaptor.forClass(CallbackEventEntity.class);
+    verify(writer, org.mockito.Mockito.times(2)).save(saved2.capture());
+    CallbackEventEntity unmappedEvent = saved2.getAllValues().get(1);
+    assertEquals("UNKNOWN", unmappedEvent.getOutcome());
+    assertEquals("CALLBACK_STATUS_UNMAPPED", unmappedEvent.getReasonCode());
+    assertTrue(unmappedEvent.isConflictFlag());
     verifyNoInteractions(eventPublisher);
+  }
+
+  @Test
+  void failedCallbackMapsToRefusedAndPublishesEvent() {
+    ArgumentCaptor<CallbackEventEntity> saved = ArgumentCaptor.forClass(CallbackEventEntity.class);
+    ArgumentCaptor<BillerCallbackEvent> published =
+        ArgumentCaptor.forClass(BillerCallbackEvent.class);
+    when(repository.existsByEventKey("E:EVENT-FAILED")).thenReturn(false);
+
+    String body = payload("PAY-2", "FAILED", "EVENT-FAILED");
+    CallbackHandlingResult result =
+        service(Optional.empty()).handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
+
+    assertEquals(CallbackHandlingResult.PROCESSED, result);
+    verify(writer).save(saved.capture());
+    verify(eventPublisher).publishEvent(published.capture());
+    assertEquals("REFUSED", saved.getValue().getOutcome());
+    assertEquals(BillerOutcome.REFUSED, published.getValue().outcome());
+    assertEquals("PAY-2", published.getValue().paymentReference());
+  }
+
+  @Test
+  void callbackWithoutEventIdUsesHashFallbackAndDuplicateIsIgnored() {
+    String payload = "{\"paymentReference\":\"PAY-1\",\"status\":\"SUCCESS\"}";
+    String expectedKey =
+        "H:"
+            + SignatureUtil.sha256Hex(payload.getBytes(StandardCharsets.UTF_8));
+    when(repository.existsByEventKey(expectedKey)).thenReturn(false, true);
+
+    CallbackHandlingResult first =
+        service(Optional.empty()).handle(sign(payload), payload.getBytes(StandardCharsets.UTF_8));
+    CallbackHandlingResult second =
+        service(Optional.empty()).handle(sign(payload), payload.getBytes(StandardCharsets.UTF_8));
+
+    assertEquals(CallbackHandlingResult.PROCESSED, first);
+    assertEquals(CallbackHandlingResult.DUPLICATE, second);
+    verify(writer)
+        .save(org.mockito.ArgumentMatchers.argThat(e -> expectedKey.equals(e.getEventKey())));
+    verify(eventPublisher).publishEvent(any(BillerCallbackEvent.class));
   }
 
   @Test

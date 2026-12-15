@@ -15,6 +15,7 @@ import com.paylink.biller.contract.BillerRouting;
 import com.paylink.biller.exception.BillerCatalogException;
 import com.paylink.biller.exception.BillerIntegrationException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -76,11 +77,24 @@ public class BillerCatalogService {
     return toServiceResponse(requireActiveService(normalize(billerCode), normalize(serviceCode)));
   }
 
+  /**
+   * Returns routing for status re-query of an already initiated payment.
+   *
+   * <p>Unlike {@link #routingFor(String, String)}, this permits disabled biller/service records so
+   * UNKNOWN payments can be resolved. It never permits new inquiry/payment routing.
+   */
+  @Transactional(readOnly = true)
+  public BillerRouting routingForStatusQuery(String billerCode, String serviceCode) {
+    return buildRouting(requireService(normalize(billerCode), normalize(serviceCode)));
+  }
+
   /** Returns the routing record used by adapters. It contains no credential value. */
   @Transactional(readOnly = true)
   public BillerRouting routingFor(String billerCode, String serviceCode) {
-    BillerServiceEntity service =
-        requireActiveService(normalize(billerCode), normalize(serviceCode));
+    return buildRouting(requireActiveService(normalize(billerCode), normalize(serviceCode)));
+  }
+
+  private BillerRouting buildRouting(BillerServiceEntity service) {
     String providerCode = normalize(service.getBiller().getProviderCode());
     BillerIntegrationProperties.Provider provider;
     try {
@@ -91,12 +105,19 @@ public class BillerCatalogService {
           "No provider configuration is registered for " + providerCode,
           HttpStatus.SERVICE_UNAVAILABLE);
     }
-    return new BillerRouting(
-        providerCode,
-        provider.getBaseUrl(),
-        provider.getApiVersion(),
-        provider.getTimeout() != null ? provider.getTimeout() : properties.getDefaultTimeout(),
-        provider.getCredentialReference());
+    try {
+      return new BillerRouting(
+          providerCode,
+          provider.getBaseUrl(),
+          provider.getApiVersion(),
+          provider.getTimeout() != null ? provider.getTimeout() : properties.getDefaultTimeout(),
+          provider.getCredentialReference());
+    } catch (IllegalArgumentException ex) {
+      throw new BillerIntegrationException(
+          "BILLER_CONFIG_INVALID",
+          "Provider configuration is invalid for " + providerCode,
+          HttpStatus.SERVICE_UNAVAILABLE);
+    }
   }
 
   public BillerCatalogResponse createBiller(CreateBillerRequest request) {
@@ -155,8 +176,8 @@ public class BillerCatalogService {
     service.setServiceName(request.serviceName().trim());
     service.setServiceCategory(request.serviceCategory().trim());
     service.setRequiredFields(joinFields(request.requiredFields()));
-    service.setMinAmount(request.minAmount().setScale(2));
-    service.setMaxAmount(request.maxAmount().setScale(2));
+    service.setMinAmount(request.minAmount().setScale(2, RoundingMode.UNNECESSARY));
+    service.setMaxAmount(request.maxAmount().setScale(2, RoundingMode.UNNECESSARY));
     service.setActive(true);
     service.setInquirySupported(request.inquirySupported());
     service.setCreatedAt(now);
@@ -174,11 +195,18 @@ public class BillerCatalogService {
         request.requiredFields(),
         request.minAmount(),
         request.maxAmount());
-    service.setServiceName(request.serviceName().trim());
+    String normalizedName = request.serviceName().trim();
+    if (!service.getServiceName().equalsIgnoreCase(normalizedName)
+        && serviceRepository.existsByBillerBillerCodeAndServiceName(
+            service.getBiller().getBillerCode(), normalizedName)) {
+      throw BillerCatalogException.invalid(
+          "Service name already exists for biller " + service.getBiller().getBillerCode());
+    }
+    service.setServiceName(normalizedName);
     service.setServiceCategory(request.serviceCategory().trim());
     service.setRequiredFields(joinFields(request.requiredFields()));
-    service.setMinAmount(request.minAmount().setScale(2));
-    service.setMaxAmount(request.maxAmount().setScale(2));
+    service.setMinAmount(request.minAmount().setScale(2, RoundingMode.UNNECESSARY));
+    service.setMaxAmount(request.maxAmount().setScale(2, RoundingMode.UNNECESSARY));
     if (request.inquirySupported() != null) {
       service.setInquirySupported(request.inquirySupported());
     }
@@ -214,7 +242,14 @@ public class BillerCatalogService {
   private BillerServiceEntity requireService(String billerCode, String serviceCode) {
     return serviceRepository
         .findByBillerBillerCodeAndServiceCode(billerCode, serviceCode)
-        .orElseThrow(() -> BillerCatalogException.unsupportedService(billerCode, serviceCode));
+        .orElseGet(
+            () -> {
+              // Distinguish missing biller from unsupported service for clearer validation.
+              if (billerRepository.findByBillerCode(billerCode).isEmpty()) {
+                throw BillerCatalogException.notFound(billerCode);
+              }
+              throw BillerCatalogException.unsupportedService(billerCode, serviceCode);
+            });
   }
 
   private static void validateServiceInput(
@@ -234,6 +269,9 @@ public class BillerCatalogService {
     }
     if (minAmount == null || maxAmount == null) {
       throw BillerCatalogException.invalid("Minimum and maximum amounts are required");
+    }
+    if (minAmount.compareTo(BigDecimal.ZERO) <= 0 || maxAmount.compareTo(BigDecimal.ZERO) <= 0) {
+      throw BillerCatalogException.invalid("Minimum and maximum amounts must be positive");
     }
     if (minAmount.compareTo(maxAmount) > 0) {
       throw BillerCatalogException.invalid("Minimum amount must not exceed maximum amount");
@@ -257,6 +295,9 @@ public class BillerCatalogService {
   }
 
   private static String normalize(String value) {
+    if (value == null || value.isBlank()) {
+      throw BillerCatalogException.invalid("Biller/service code must not be blank");
+    }
     return value.trim().toUpperCase(Locale.ROOT);
   }
 

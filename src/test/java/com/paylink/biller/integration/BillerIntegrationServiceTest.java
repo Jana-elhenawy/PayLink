@@ -129,7 +129,7 @@ class BillerIntegrationServiceTest {
   }
 
   @Test
-  void disabledBillerIsTheOnlyPreFlightDefinitiveRefusal() {
+  void disabledBillerIsPreFlightDefinitiveRefusal() {
     when(catalogService.routingFor("ELECTRO", "ELECTRICITY"))
         .thenThrow(BillerCatalogException.disabled("ELECTRO"));
 
@@ -137,6 +137,36 @@ class BillerIntegrationServiceTest {
 
     assertEquals(BillerOutcome.REFUSED, result.status());
     assertEquals("BILLER_DISABLED", result.errorCode());
+    verify(adapterFactory, never()).adapterFor(any());
+  }
+
+  @Test
+  void unknownBillerCodeIsCatalogValidationErrorNotUnknown() {
+    when(catalogService.routingFor("ELECTRO", "ELECTRICITY"))
+        .thenThrow(BillerCatalogException.notFound("ELECTRO"));
+
+    var inquiryResult = service.inquire(inquiry());
+    assertFalse(inquiryResult.billFound());
+    assertEquals("BILLER_NOT_FOUND", inquiryResult.errorCode());
+
+    var paymentResult = service.submitPayment(payment());
+    assertEquals(BillerOutcome.REFUSED, paymentResult.status());
+    assertEquals("BILLER_NOT_FOUND", paymentResult.errorCode());
+    verify(adapterFactory, never()).adapterFor(any());
+  }
+
+  @Test
+  void unsupportedServiceIsCatalogValidationErrorNotUnknown() {
+    when(catalogService.routingFor("ELECTRO", "ELECTRICITY"))
+        .thenThrow(BillerCatalogException.unsupportedService("ELECTRO", "ELECTRICITY"));
+
+    var inquiryResult = service.inquire(inquiry());
+    assertFalse(inquiryResult.billFound());
+    assertEquals("UNSUPPORTED_SERVICE", inquiryResult.errorCode());
+
+    var paymentResult = service.submitPayment(payment());
+    assertEquals(BillerOutcome.REFUSED, paymentResult.status());
+    assertEquals("UNSUPPORTED_SERVICE", paymentResult.errorCode());
     verify(adapterFactory, never()).adapterFor(any());
   }
 
@@ -153,6 +183,18 @@ class BillerIntegrationServiceTest {
   }
 
   @Test
+  void disabledBillerInquiryPreservesCatalogError() {
+    when(catalogService.routingFor("ELECTRO", "ELECTRICITY"))
+        .thenThrow(BillerCatalogException.disabled("ELECTRO"));
+
+    var result = service.inquire(inquiry());
+
+    assertFalse(result.billFound());
+    assertEquals("BILLER_DISABLED", result.errorCode());
+    verify(adapterFactory, never()).adapterFor(any());
+  }
+
+  @Test
   void statusQueryFailureIsUnknown() {
     when(catalogService.routingFor("ELECTRO", "ELECTRICITY")).thenReturn(routing);
     when(adapterFactory.adapterFor(routing)).thenReturn(adapter);
@@ -164,5 +206,24 @@ class BillerIntegrationServiceTest {
             new BillerStatusCommand("PAY-1", "ELECTRO", "ELECTRICITY", "METER-1", "REF-1"));
 
     assertEquals(BillerOutcome.UNKNOWN, result.outcome());
+  }
+
+  @Test
+  void statusQueryUsesStatusRoutingWhenBillerIsDisabled() {
+    when(catalogService.routingFor("ELECTRO", "ELECTRICITY"))
+        .thenThrow(BillerCatalogException.disabled("ELECTRO"));
+    when(catalogService.routingForStatusQuery("ELECTRO", "ELECTRICITY")).thenReturn(routing);
+    when(adapterFactory.adapterFor(routing)).thenReturn(adapter);
+    when(adapter.queryStatus(any(BillerStatusCommand.class), eq(routing)))
+        .thenReturn(
+            new com.paylink.biller.contract.BillerStatusResult(
+                BillerOutcome.CONFIRMED, "REF-1", null, null, java.time.Instant.now()));
+
+    var result =
+        service.queryStatus(
+            new BillerStatusCommand("PAY-1", "ELECTRO", "ELECTRICITY", "METER-1", "REF-1"));
+
+    assertEquals(BillerOutcome.CONFIRMED, result.outcome());
+    verify(catalogService).routingForStatusQuery("ELECTRO", "ELECTRICITY");
   }
 }

@@ -14,13 +14,17 @@ import com.paylink.payment.port.BillerPort.BillerInquiryResult;
 import com.paylink.payment.port.BillerPort.BillerOutcome;
 import com.paylink.payment.port.BillerPort.BillerPaymentCommand;
 import com.paylink.payment.port.BillerPort.BillerPaymentResult;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Locale;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 
 /** TopUpNet REST/JSON submit adapter. ACCEPTED is pending, never Completed. */
 @Component
+@Profile("billers")
 public class TopUpNetAdapter implements BillerAdapter {
 
   public static final String PROVIDER_CODE = "TOPUPNET";
@@ -41,11 +45,24 @@ public class TopUpNetAdapter implements BillerAdapter {
 
   @Override
   public BillerInquiryResult inquire(BillerInquiryCommand command, BillerRouting routing) {
+    if (command.requestedAmount() == null
+        || command.requestedAmount().compareTo(BigDecimal.ZERO) <= 0
+        || command.requestedAmount().stripTrailingZeros().scale() > 2) {
+      return new BillerInquiryResult(
+          command.billerCode(),
+          command.serviceCode(),
+          command.accountIdentifier(),
+          null,
+          null,
+          false,
+          "INVALID_INPUT",
+          "Positive two-decimal requested amount is required for TopUpNet inquiry.");
+    }
     return new BillerInquiryResult(
         command.billerCode(),
         command.serviceCode(),
         command.accountIdentifier(),
-        command.requestedAmount().setScale(2),
+        command.requestedAmount().setScale(2, RoundingMode.UNNECESSARY),
         null,
         true,
         null,
@@ -55,10 +72,19 @@ public class TopUpNetAdapter implements BillerAdapter {
   @Override
   public BillerPaymentResult submitPayment(BillerPaymentCommand command, BillerRouting routing) {
     BillerIntegrationProperties.TopUpNet config = properties.getTopupnet();
+    if (command.amount() == null
+        || command.amount().compareTo(BigDecimal.ZERO) <= 0
+        || command.amount().stripTrailingZeros().scale() > 2) {
+      return new BillerPaymentResult(
+          BillerOutcome.REFUSED,
+          null,
+          "INVALID_INPUT",
+          "Positive two-decimal payment amount is required.");
+    }
     ObjectNode body = objectMapper.createObjectNode();
     body.put(config.getPaymentReferenceField(), command.paymentReference());
     body.put("accountIdentifier", command.accountIdentifier().trim());
-    body.put("amountEgp", command.amount().setScale(2).toPlainString());
+    body.put("amountEgp", command.amount().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
     try {
       String response =
           httpClient
