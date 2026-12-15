@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -54,6 +55,18 @@ public class GlobalExceptionHandler {
             "INVALID_INPUT",
             "Malformed request payload or parameter");
     return ResponseEntity.badRequest().body(body);
+  }
+
+  @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+  public ResponseEntity<ApiErrorResponse> handleMethodNotSupported(
+      HttpRequestMethodNotSupportedException ex) {
+    ApiErrorResponse body =
+        new ApiErrorResponse(
+            Instant.now(),
+            HttpStatus.METHOD_NOT_ALLOWED.value(),
+            "METHOD_NOT_ALLOWED",
+            "HTTP method " + ex.getMethod() + " is not supported for this endpoint");
+    return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).body(body);
   }
 
   @ExceptionHandler(Exception.class)

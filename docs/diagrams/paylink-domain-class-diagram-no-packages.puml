@@ -13,10 +13,14 @@ enum VerificationLevel {
   Verified
 }
 abstract class User {
-  - id : UUID
+  - userAccountId : int
   - fullName : String
-  - mobile : String
+  - mobileNumber : String
+  - accountRole : String
   - blocked : boolean
+  - blockedReason : String
+  - blockedAt : DateTime
+  - blockedUntil : DateTime
   + login(credential : String) : boolean
   + block(reason : String) : void
   + unblock() : void
@@ -44,24 +48,28 @@ class WalletTopUp {
   + decline() : void
 }
 abstract class LedgerAccount {
-  - id : UUID
-  - kind : String
+  - id : int
+  - currencyCode : String
   + balance() : Money
 }
 class Wallet {
-  + availableBalance() : Money
-  + heldBalance() : Money
-  + hold(amount : Money) : void
-  + release(amount : Money) : void
-  + capture(amount : Money) : void
-  + credit(amount : Money) : void
+  - walletId : int
+  - userAccountId : int
+  - kind : String
+  - currencyCode : String
+  - status : String
+  + balance() : Money  ' derived from ledger
 }
 class LedgerEntry {
-  - id : UUID
+  - ledgerEntryId : int
+  - walletId : int
+  - systemAccountId : int
+  - paymentId : int
   - operationId : UUID
+  - auditRecordId : int
   - type : String
+  - direction : String
   - amount : Money
-  - isCredit : boolean
   - createdAt : DateTime
 }
 class AuditRecord {
@@ -69,6 +77,25 @@ class AuditRecord {
   - who : String
   - why : String
   - createdAt : DateTime
+}
+class WalletHold {
+  - walletHoldId : int
+  - walletId : int
+  - paymentId : int
+  - paymentReference : String
+  - holdOperationId : UUID
+  - releaseOperationId : UUID
+  - captureOperationId : UUID
+  - amount : Money
+  - status : String
+}
+class SystemAccount {
+  - systemAccountId : int
+  - accountCode : String
+  - accountName : String
+  - accountType : SystemAccountType
+  - currencyCode : String
+  - status : SystemAccountStatus
 }
 class Money {
   - amount : Decimal
@@ -219,6 +246,8 @@ Payment -[hidden]right- Biller
 Customer "1" --> "1" Wallet : owns
 Agent "1" --> "1" Wallet : owns
 LedgerAccount "1" *-- "0..*" LedgerEntry : entries
+Wallet "1" *-- "0..*" WalletHold : holds
+SystemAccount "1" *-- "0..*" LedgerEntry : records
 LedgerEntry "1..*" --o "1" AuditRecord : covered by
 Customer "1" <-- "0..*" WalletTopUp : for
 Agent "0..1" <-- "0..*" WalletTopUp : taken by
@@ -260,3 +289,4 @@ RefundRequest ..> RefundStatus
 Notification ..> NotificationStatus
 
 @enduml
+

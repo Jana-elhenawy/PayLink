@@ -1,19 +1,27 @@
 
 @startchen
 
-entity USER {
-    user_id : INTEGER <<key>>
+entity USER_ACCOUNT {
+    user_account_id : INTEGER <<key>>
     full_name : STRING
     mobile_number : STRING
-    password : STRING
-    account_type : STRING
+    password_hash : STRING
+    account_role : STRING
+    verification_level : STRING
+    is_blocked : BOOLEAN
+    blocked_reason : STRING
+    blocked_at : DATETIME
+    blocked_until : DATETIME
 }
 
 entity WALLET {
     wallet_id : INTEGER <<key>>
-    balance : DECIMAL
-    held_balance : DECIMAL
+    wallet_kind : STRING
+    currency_code : STRING
+    status : STRING
+    created_at : DATETIME
 }
+' balance/held_balance are derived from LEDGER_ENTRY (SRS/AC-05) - not stored
 
 entity PAYMENT {
     payment_id : INTEGER <<key>>
@@ -38,9 +46,12 @@ entity SERVICE {
 
 entity LEDGER_ENTRY {
     entry_id : INTEGER <<key>>
+    operation_id : UUID
     amount : DECIMAL
+    direction : STRING
     entry_type : STRING
-    date : DATETIME
+    currency_code : STRING
+    created_at : DATETIME
 }
 
 entity REFUND {
@@ -54,12 +65,12 @@ entity REFUND {
 
 relationship OWNS {
 }
-USER -1- OWNS
+USER_ACCOUNT -1- OWNS
 OWNS -1- WALLET
 
 relationship MAKES {
 }
-USER -1- MAKES
+USER_ACCOUNT -1- MAKES
 MAKES -N- PAYMENT
 
 relationship USES {
@@ -82,9 +93,35 @@ relationship RECORDS {
 WALLET -1- RECORDS
 RECORDS -N- LEDGER_ENTRY
 
+entity SYSTEM_ACCOUNT {
+    system_account_id : INTEGER <<key>>
+    account_code : STRING
+    account_type : STRING
+}
+
+entity WALLET_HOLD {
+    wallet_hold_id : INTEGER <<key>>
+    amount : DECIMAL
+    status : STRING
+    held_at : DATETIME
+    hold_operation_id : UUID
+}
+
+relationship HOLDS {
+}
+WALLET -1- HOLDS
+HOLDS -N- WALLET_HOLD
+
+relationship SYSTEM_RECORDS {
+}
+SYSTEM_ACCOUNT -1- SYSTEM_RECORDS
+SYSTEM_RECORDS -N- LEDGER_ENTRY
+
 relationship HAS {
 }
 PAYMENT -1- HAS
 HAS -(0,1)- REFUND
 
 @endchen
+
+
