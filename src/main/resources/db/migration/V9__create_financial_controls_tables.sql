@@ -1,6 +1,6 @@
 -- PayLink Part 2: Financial Controls Schema (Microsoft SQL Server / T-SQL)
--- Companion to V1__create_payment_core_tables.sql.
--- V2 is owned by the Biller Catalog module, so this financial-controls migration is V3.
+-- Companion to V7__create_payment_core_tables.sql.
+-- V8 is owned by the Biller Catalog module, so this financial-controls migration is V9.
 -- Money uses DECIMAL(18, 2); internal IDs use INT IDENTITY(1, 1).
 
 -- ---------------------------------------------------------------------------

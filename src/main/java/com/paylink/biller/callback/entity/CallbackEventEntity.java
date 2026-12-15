@@ -16,37 +16,50 @@ public class CallbackEventEntity {
   @Column(name = "event_id", nullable = false)
   private UUID eventId;
 
-  @Column(name = "event_key", nullable = false, length = 128, unique = true)
+  @Column(
+      name = "event_key",
+      nullable = false,
+      length = 128,
+      unique = true,
+      columnDefinition = "varchar(128)")
   private String eventKey;
 
-  @Column(name = "external_event_id", length = 128)
+  @Column(name = "external_event_id", length = 128, columnDefinition = "varchar(128)")
   private String externalEventId;
 
-  @Column(name = "payment_reference", nullable = false, length = 64)
+  @Column(
+      name = "payment_reference",
+      nullable = false,
+      length = 64,
+      columnDefinition = "varchar(64)")
   private String paymentReference;
 
-  @Column(name = "provider_code", nullable = false, length = 50)
+  @Column(name = "provider_code", nullable = false, length = 50, columnDefinition = "varchar(50)")
   private String providerCode;
 
-  @Column(name = "outcome", nullable = false, length = 20)
+  @Column(name = "outcome", nullable = false, length = 20, columnDefinition = "varchar(20)")
   private String outcome;
 
-  @Column(name = "processing_status", nullable = false, length = 20)
+  @Column(
+      name = "processing_status",
+      nullable = false,
+      length = 20,
+      columnDefinition = "varchar(20)")
   private String processingStatus;
 
-  @Column(name = "payload_hash", nullable = false, length = 64)
+  @Column(name = "payload_hash", nullable = false, length = 64, columnDefinition = "varchar(64)")
   private String payloadHash;
 
-  @Column(name = "reason_code", length = 64)
+  @Column(name = "reason_code", length = 64, columnDefinition = "varchar(64)")
   private String reasonCode;
 
   @Column(name = "conflict_flag", nullable = false)
   private boolean conflictFlag;
 
-  @Column(name = "received_at", nullable = false)
+  @Column(name = "received_at", nullable = false, columnDefinition = "datetime2(0)")
   private Instant receivedAt;
 
-  @Column(name = "processed_at", nullable = false)
+  @Column(name = "processed_at", nullable = false, columnDefinition = "datetime2(0)")
   private Instant processedAt;
 
   public UUID getEventId() {

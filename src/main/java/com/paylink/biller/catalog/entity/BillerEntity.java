@@ -21,25 +21,30 @@ public class BillerEntity {
   @Column(name = "biller_id", nullable = false)
   private UUID billerId;
 
-  @Column(name = "biller_code", nullable = false, length = 50, unique = true)
+  @Column(
+      name = "biller_code",
+      nullable = false,
+      length = 50,
+      unique = true,
+      columnDefinition = "varchar(50)")
   private String billerCode;
 
-  @Column(name = "biller_name", nullable = false, length = 100)
+  @Column(name = "biller_name", nullable = false, length = 100, columnDefinition = "nvarchar(100)")
   private String billerName;
 
-  @Column(name = "biller_type", nullable = false, length = 50)
+  @Column(name = "biller_type", nullable = false, length = 50, columnDefinition = "varchar(50)")
   private String billerType;
 
-  @Column(name = "provider_code", nullable = false, length = 50)
+  @Column(name = "provider_code", nullable = false, length = 50, columnDefinition = "varchar(50)")
   private String providerCode;
 
   @Column(name = "active", nullable = false)
   private boolean active;
 
-  @Column(name = "created_at", nullable = false)
+  @Column(name = "created_at", nullable = false, columnDefinition = "datetime2(0)")
   private Instant createdAt;
 
-  @Column(name = "updated_at", nullable = false)
+  @Column(name = "updated_at", nullable = false, columnDefinition = "datetime2(0)")
   private Instant updatedAt;
 
   @OneToMany(

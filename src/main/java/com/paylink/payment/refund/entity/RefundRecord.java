@@ -36,23 +36,38 @@ public class RefundRecord {
   @Column(name = "payment_id", nullable = false, updatable = false)
   private Integer paymentId;
 
-  @Column(name = "payment_reference", nullable = false, length = 64, updatable = false)
+  @Column(
+      name = "payment_reference",
+      nullable = false,
+      length = 64,
+      updatable = false,
+      columnDefinition = "varchar(64)")
   private String paymentReference;
 
   @Column(name = "amount", nullable = false, precision = 18, scale = 2, updatable = false)
   private BigDecimal amount;
 
-  @Column(name = "reason", nullable = false, length = 255, updatable = false)
+  @Column(
+      name = "reason",
+      nullable = false,
+      length = 255,
+      updatable = false,
+      columnDefinition = "varchar(255)")
   private String reason;
 
   @Enumerated(EnumType.STRING)
-  @Column(name = "status", nullable = false, length = 30, updatable = false)
+  @Column(
+      name = "status",
+      nullable = false,
+      length = 30,
+      updatable = false,
+      columnDefinition = "varchar(30)")
   private RefundStatus status;
 
-  @Column(name = "refunded_at", nullable = false, updatable = false)
+  @Column(name = "refunded_at", nullable = false, updatable = false, columnDefinition = "datetime2")
   private Instant refundedAt;
 
-  @Column(name = "created_at", nullable = false, updatable = false)
+  @Column(name = "created_at", nullable = false, updatable = false, columnDefinition = "datetime2")
   private Instant createdAt;
 
   protected RefundRecord() {}

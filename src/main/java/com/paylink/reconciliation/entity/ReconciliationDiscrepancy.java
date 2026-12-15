@@ -39,24 +39,42 @@ public class ReconciliationDiscrepancy {
   @Column(name = "payment_id", updatable = false)
   private Integer paymentId;
 
-  @Column(name = "payment_reference", length = 64, updatable = false)
+  @Column(
+      name = "payment_reference",
+      length = 64,
+      updatable = false,
+      columnDefinition = "varchar(64)")
   private String paymentReference;
 
-  @Column(name = "biller_transaction_id", length = 100, updatable = false)
+  @Column(
+      name = "biller_transaction_id",
+      length = 100,
+      updatable = false,
+      columnDefinition = "varchar(100)")
   private String billerTransactionId;
 
   @Enumerated(EnumType.STRING)
-  @Column(name = "discrepancy_type", nullable = false, length = 50, updatable = false)
+  @Column(
+      name = "discrepancy_type",
+      nullable = false,
+      length = 50,
+      updatable = false,
+      columnDefinition = "varchar(50)")
   private DiscrepancyType discrepancyType;
 
   @Enumerated(EnumType.STRING)
-  @Column(name = "severity", nullable = false, length = 20, updatable = false)
+  @Column(
+      name = "severity",
+      nullable = false,
+      length = 20,
+      updatable = false,
+      columnDefinition = "varchar(20)")
   private DiscrepancySeverity severity;
 
-  @Column(name = "biller_status", length = 30, updatable = false)
+  @Column(name = "biller_status", length = 30, updatable = false, columnDefinition = "varchar(30)")
   private String billerStatus;
 
-  @Column(name = "paylink_status", length = 30, updatable = false)
+  @Column(name = "paylink_status", length = 30, updatable = false, columnDefinition = "varchar(30)")
   private String paylinkStatus;
 
   @Column(name = "biller_amount", precision = 18, scale = 2, updatable = false)
@@ -65,13 +83,13 @@ public class ReconciliationDiscrepancy {
   @Column(name = "paylink_amount", precision = 18, scale = 2, updatable = false)
   private BigDecimal paylinkAmount;
 
-  @Column(name = "details", length = 500, updatable = false)
+  @Column(name = "details", length = 500, updatable = false, columnDefinition = "varchar(500)")
   private String details;
 
   @Column(name = "resolved", nullable = false)
   private boolean resolved;
 
-  @Column(name = "detected_at", nullable = false, updatable = false)
+  @Column(name = "detected_at", nullable = false, updatable = false, columnDefinition = "datetime2")
   private Instant detectedAt;
 
   protected ReconciliationDiscrepancy() {}

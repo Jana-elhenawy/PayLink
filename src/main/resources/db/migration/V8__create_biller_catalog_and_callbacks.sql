@@ -1,11 +1,11 @@
 -- Biller Catalog and External Integration tables.
--- Companion to V1__create_payment_core_tables.sql; owned by Youssef (Amgad).
+-- Companion to V7__create_payment_core_tables.sql; owned by Youssef (Amgad).
 -- SQL Server 2022 compatible: exact DECIMAL, NVARCHAR for human text,
 -- VARCHAR for ASCII codes/references, DATETIME2 for timestamps.
 
-IF OBJECT_ID(N'dbo.BILLER', N'U') IS NULL
+IF OBJECT_ID(N'dbo.biller', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.BILLER (
+    CREATE TABLE dbo.biller (
         biller_id        UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         biller_code      VARCHAR(50)      NOT NULL UNIQUE,
         biller_name      NVARCHAR(100)    NOT NULL,
@@ -20,9 +20,9 @@ BEGIN
 END;
 GO
 
-IF OBJECT_ID(N'dbo.SERVICE', N'U') IS NULL
+IF OBJECT_ID(N'dbo.service', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.SERVICE (
+    CREATE TABLE dbo.service (
         service_id        UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         biller_id         UNIQUEIDENTIFIER NOT NULL,
         service_code      VARCHAR(50)      NOT NULL,
@@ -35,19 +35,19 @@ BEGIN
         inquiry_supported BIT              NOT NULL CONSTRAINT DF_SERVICE_inquiry DEFAULT 0,
         created_at        DATETIME2(0)     NOT NULL CONSTRAINT DF_SERVICE_created_at DEFAULT SYSUTCDATETIME(),
         updated_at        DATETIME2(0)     NOT NULL CONSTRAINT DF_SERVICE_updated_at DEFAULT SYSUTCDATETIME(),
-        CONSTRAINT FK_SERVICE_BILLER FOREIGN KEY (biller_id) REFERENCES dbo.BILLER (biller_id),
+        CONSTRAINT FK_SERVICE_BILLER FOREIGN KEY (biller_id) REFERENCES dbo.biller (biller_id),
         CONSTRAINT UQ_SERVICE_biller_code UNIQUE (biller_id, service_code),
         CONSTRAINT CK_SERVICE_amounts CHECK (min_amount >= 0.00 AND min_amount <= max_amount),
         CONSTRAINT CK_SERVICE_fields CHECK (LEN(LTRIM(RTRIM(required_fields))) > 0)
     );
 
-    CREATE INDEX IX_SERVICE_biller_active ON dbo.SERVICE (biller_id, active);
+    CREATE INDEX IX_SERVICE_biller_active ON dbo.service (biller_id, active);
 END;
 GO
 
-IF OBJECT_ID(N'dbo.CALLBACK_EVENT', N'U') IS NULL
+IF OBJECT_ID(N'dbo.callback_event', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.CALLBACK_EVENT (
+    CREATE TABLE dbo.callback_event (
         event_id          UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         event_key         VARCHAR(128)     NOT NULL UNIQUE,
         external_event_id VARCHAR(128)     NULL,
@@ -66,6 +66,6 @@ BEGIN
             (processing_status IN ('PROCESSED', 'DUPLICATE', 'IGNORED', 'REJECTED'))
     );
 
-    CREATE INDEX IX_CALLBACK_payment ON dbo.CALLBACK_EVENT (payment_reference, received_at DESC);
+    CREATE INDEX IX_CALLBACK_payment ON dbo.callback_event (payment_reference, received_at DESC);
 END;
 GO

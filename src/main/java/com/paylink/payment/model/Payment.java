@@ -44,13 +44,28 @@ public class Payment {
   @Column(name = "id", nullable = false, updatable = false)
   private Integer id;
 
-  @Column(name = "reference", nullable = false, length = 64, updatable = false)
+  @Column(
+      name = "reference",
+      nullable = false,
+      length = 64,
+      updatable = false,
+      columnDefinition = "varchar(64)")
   private String reference;
 
-  @Column(name = "idempotency_key", nullable = false, length = 128, updatable = false)
+  @Column(
+      name = "idempotency_key",
+      nullable = false,
+      length = 128,
+      updatable = false,
+      columnDefinition = "varchar(128)")
   private String idempotencyKey;
 
-  @Column(name = "request_hash", nullable = false, length = 64, updatable = false)
+  @Column(
+      name = "request_hash",
+      nullable = false,
+      length = 64,
+      updatable = false,
+      columnDefinition = "varchar(64)")
   private String requestHash;
 
   @Column(name = "user_id", nullable = false, updatable = false)
@@ -65,13 +80,28 @@ public class Payment {
   @Column(name = "agent_wallet_id", updatable = false)
   private Integer agentWalletId;
 
-  @Column(name = "biller_code", nullable = false, length = 50, updatable = false)
+  @Column(
+      name = "biller_code",
+      nullable = false,
+      length = 50,
+      updatable = false,
+      columnDefinition = "varchar(50)")
   private String billerCode;
 
-  @Column(name = "service_code", nullable = false, length = 50, updatable = false)
+  @Column(
+      name = "service_code",
+      nullable = false,
+      length = 50,
+      updatable = false,
+      columnDefinition = "varchar(50)")
   private String serviceCode;
 
-  @Column(name = "account_identifier", nullable = false, length = 100, updatable = false)
+  @Column(
+      name = "account_identifier",
+      nullable = false,
+      length = 100,
+      updatable = false,
+      columnDefinition = "varchar(100)")
   private String accountIdentifier;
 
   @Column(name = "bill_amount", nullable = false, precision = 18, scale = 2, updatable = false)
@@ -84,46 +114,46 @@ public class Payment {
   private BigDecimal totalAmount;
 
   @Enumerated(EnumType.STRING)
-  @Column(name = "status", nullable = false, length = 30)
+  @Column(name = "status", nullable = false, length = 30, columnDefinition = "varchar(30)")
   private PaymentStatus status;
 
-  @Column(name = "hold_reference", length = 64)
+  @Column(name = "hold_reference", length = 64, columnDefinition = "varchar(64)")
   private String holdReference;
 
   @Column(name = "hold_released", nullable = false)
   private boolean holdReleased;
 
-  @Column(name = "biller_transaction_reference", length = 100)
+  @Column(name = "biller_transaction_reference", length = 100, columnDefinition = "varchar(100)")
   private String billerTransactionReference;
 
-  @Column(name = "biller_error_code", length = 64)
+  @Column(name = "biller_error_code", length = 64, columnDefinition = "varchar(64)")
   private String billerErrorCode;
 
-  @Column(name = "reason_code", length = 64)
+  @Column(name = "reason_code", length = 64, columnDefinition = "varchar(64)")
   private String reasonCode;
 
-  @Column(name = "reason_message", length = 255)
+  @Column(name = "reason_message", length = 255, columnDefinition = "varchar(255)")
   private String reasonMessage;
 
-  @Column(name = "unknown_since")
+  @Column(name = "unknown_since", columnDefinition = "datetime2")
   private Instant unknownSince;
 
   @Column(name = "retry_count", nullable = false)
   private int retryCount;
 
-  @Column(name = "last_retry_at")
+  @Column(name = "last_retry_at", columnDefinition = "datetime2")
   private Instant lastRetryAt;
 
-  @Column(name = "next_retry_at")
+  @Column(name = "next_retry_at", columnDefinition = "datetime2")
   private Instant nextRetryAt;
 
   @Column(name = "reconciliation_required", nullable = false)
   private boolean reconciliationRequired;
 
-  @Column(name = "created_at", nullable = false, updatable = false)
+  @Column(name = "created_at", nullable = false, updatable = false, columnDefinition = "datetime2")
   private Instant createdAt;
 
-  @Column(name = "updated_at", nullable = false)
+  @Column(name = "updated_at", nullable = false, columnDefinition = "datetime2")
   private Instant updatedAt;
 
   @Version

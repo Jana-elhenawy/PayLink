@@ -21,13 +21,13 @@ public class VelocityBlock {
   @Column(name = "user_id", nullable = false, updatable = false)
   private Integer userId;
 
-  @Column(name = "blocked_until", nullable = false)
+  @Column(name = "blocked_until", nullable = false, columnDefinition = "datetime2")
   private Instant blockedUntil;
 
-  @Column(name = "reason_code", nullable = false, length = 64)
+  @Column(name = "reason_code", nullable = false, length = 64, columnDefinition = "varchar(64)")
   private String reasonCode;
 
-  @Column(name = "created_at", nullable = false, updatable = false)
+  @Column(name = "created_at", nullable = false, updatable = false, columnDefinition = "datetime2")
   private Instant createdAt;
 
   protected VelocityBlock() {}

@@ -1,5 +1,5 @@
 -- PayLink Part 3: Recovery, Refund Orchestration, and Reconciliation Schema
--- Companion to V1/V2/V3. V1, V2, and V3 are intentionally left unchanged.
+-- Companion to the payment core, biller catalog, and financial controls migrations.
 -- Money uses DECIMAL(18, 2); internal IDs use INT IDENTITY(1, 1); timestamps are UTC DATETIME2.
 
 -- ---------------------------------------------------------------------------

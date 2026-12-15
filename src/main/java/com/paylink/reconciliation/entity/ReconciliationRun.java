@@ -30,20 +30,25 @@ public class ReconciliationRun {
   @Column(name = "id", nullable = false, updatable = false)
   private Integer id;
 
-  @Column(name = "biller_code", nullable = false, length = 50, updatable = false)
+  @Column(
+      name = "biller_code",
+      nullable = false,
+      length = 50,
+      updatable = false,
+      columnDefinition = "varchar(50)")
   private String billerCode;
 
   @Column(name = "settlement_date", nullable = false, updatable = false)
   private LocalDate settlementDate;
 
   @Enumerated(EnumType.STRING)
-  @Column(name = "status", nullable = false, length = 40)
+  @Column(name = "status", nullable = false, length = 40, columnDefinition = "varchar(40)")
   private ReconciliationStatus status;
 
-  @Column(name = "started_at", nullable = false, updatable = false)
+  @Column(name = "started_at", nullable = false, updatable = false, columnDefinition = "datetime2")
   private Instant startedAt;
 
-  @Column(name = "completed_at")
+  @Column(name = "completed_at", columnDefinition = "datetime2")
   private Instant completedAt;
 
   @Column(name = "biller_item_count", nullable = false)
