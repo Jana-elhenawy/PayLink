@@ -89,6 +89,9 @@ public class Payment {
   @Column(name = "hold_reference", length = 64)
   private String holdReference;
 
+  @Column(name = "hold_released", nullable = false)
+  private boolean holdReleased;
+
   @Column(name = "biller_transaction_reference", length = 100)
   private String billerTransactionReference;
 
@@ -390,6 +393,15 @@ public class Payment {
 
   public String getHoldReference() {
     return holdReference;
+  }
+
+  public boolean isHoldReleased() {
+    return holdReleased;
+  }
+
+  /** Marks the wallet hold as released so release operations remain idempotent. */
+  public void markHoldReleased() {
+    this.holdReleased = true;
   }
 
   public String getBillerTransactionReference() {

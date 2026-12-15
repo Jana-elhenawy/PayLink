@@ -17,6 +17,7 @@ import com.paylink.payment.fraud.PaymentValidationChain;
 import com.paylink.payment.fraud.PaymentValidationContext;
 import com.paylink.payment.model.Payment;
 import com.paylink.payment.model.PaymentStateTransition;
+import com.paylink.payment.model.PaymentStatus;
 import com.paylink.payment.port.BillerPort;
 import com.paylink.payment.port.BillerPort.BillerInquiryCommand;
 import com.paylink.payment.port.BillerPort.BillerInquiryResult;
@@ -236,10 +237,16 @@ public class PaymentService {
               paymentRepository
                   .findById(paymentId)
                   .orElseThrow(() -> new PaymentNotFoundException(String.valueOf(paymentId)));
-          walletPort.releaseHold(payment.getId());
-          dailyUsageService.recordReleased(payment.getUserId(), payment.getBillAmount());
-          payment.refund(trigger != null ? trigger : "HOLD_RELEASED");
-          return toPaymentResponse(persistenceService.save(payment));
+          if (!payment.isHoldReleased()) {
+            walletPort.releaseHold(payment.getId());
+            payment.markHoldReleased();
+            dailyUsageService.recordReleased(payment.getUserId(), payment.getBillAmount());
+          }
+          if (payment.getStatus() == PaymentStatus.FAILED) {
+            payment.refund(trigger != null ? trigger : "HOLD_RELEASED");
+            return toPaymentResponse(persistenceService.save(payment));
+          }
+          return toPaymentResponse(payment);
         });
   }
 
@@ -329,7 +336,10 @@ public class PaymentService {
                         ? billerResult.errorMessage()
                         : "Biller refused the payment.";
                 payment.fail("BILLER_REFUSED", message, billerResult.errorCode(), "BILLER_REFUSED");
-                walletPort.releaseHold(payment.getId());
+                if (!payment.isHoldReleased()) {
+                  walletPort.releaseHold(payment.getId());
+                  payment.markHoldReleased();
+                }
                 return toPaymentResponse(persistenceService.save(payment));
               });
       case UNKNOWN ->
