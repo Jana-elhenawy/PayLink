@@ -329,6 +329,7 @@ public class PaymentService {
                         ? billerResult.errorMessage()
                         : "Biller refused the payment.";
                 payment.fail("BILLER_REFUSED", message, billerResult.errorCode(), "BILLER_REFUSED");
+                walletPort.releaseHold(payment.getId());
                 return toPaymentResponse(persistenceService.save(payment));
               });
       case UNKNOWN ->

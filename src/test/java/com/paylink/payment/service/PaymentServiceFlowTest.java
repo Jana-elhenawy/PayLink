@@ -188,8 +188,9 @@ class PaymentServiceFlowTest {
   }
 
   @Test
-  @DisplayName("Biller refusal transitions SentToBiller -> Failed without auto-refunding in Part 1")
-  void shouldFailWithoutAutoRefundingWhenBillerRefuses() {
+  @DisplayName(
+      "Biller refusal transitions SentToBiller -> Failed and immediately releases the held funds")
+  void shouldFailAndReleaseHoldWhenBillerRefuses() {
     CreatePaymentRequest request =
         new CreatePaymentRequest(
             "idem-refused-1", 3, 30, "AQUACO", "WATER_BILL", "ACC-77", new BigDecimal("120.00"));
@@ -206,7 +207,7 @@ class PaymentServiceFlowTest {
 
     assertThat(response.status()).isEqualTo(PaymentStatus.FAILED);
     assertThat(response.reasonCode()).isEqualTo("BILLER_REFUSED");
-    verify(walletPort, never()).releaseHold(any());
+    verify(walletPort).releaseHold(101);
     verify(walletPort, never()).captureHold(any());
   }
 
