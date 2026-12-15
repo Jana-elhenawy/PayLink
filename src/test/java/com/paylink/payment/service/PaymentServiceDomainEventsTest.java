@@ -124,7 +124,8 @@ class PaymentServiceDomainEventsTest {
             "WATER_BILL",
             "ACC-77",
             new BigDecimal("120.00"));
-    when(paymentRepository.findByIdempotencyKey("idem-event-failed-1")).thenReturn(Optional.empty());
+    when(paymentRepository.findByIdempotencyKey("idem-event-failed-1"))
+        .thenReturn(Optional.empty());
     when(walletPort.holdFunds(eq(10), eq(101), eq(new BigDecimal("120.00"))))
         .thenReturn(new HoldFundsResult(true, "HOLD-1", null, null));
     when(billerPort.submitPayment(any(BillerPaymentCommand.class)))

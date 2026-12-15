@@ -7,6 +7,7 @@ import com.paylink.payment.dto.CreatePaymentRequest;
 import com.paylink.payment.dto.PaymentResponse;
 import com.paylink.payment.dto.PaymentStateTransitionDto;
 import com.paylink.payment.dto.PaymentStatusResponse;
+import com.paylink.payment.event.PaymentLifecycleEventPublisher;
 import com.paylink.payment.exception.BillInquiryException;
 import com.paylink.payment.exception.IdempotencyKeyRequiredException;
 import com.paylink.payment.exception.IdempotencyKeyReusedException;
@@ -36,6 +37,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -60,7 +62,38 @@ public class PaymentService {
   private final AgentCommissionService agentCommissionService;
   private final DailyUsageService dailyUsageService;
   private final RequestHashCalculator requestHashCalculator;
+  private final PaymentLifecycleEventPublisher eventPublisher;
 
+  @Autowired
+  public PaymentService(
+      PaymentRepository paymentRepository,
+      PaymentPersistenceService persistenceService,
+      WalletPort walletPort,
+      BillerPort billerPort,
+      FeeCalculationPort feeCalculationPort,
+      PaymentValidationChain validationChain,
+      AgentCommissionService agentCommissionService,
+      DailyUsageService dailyUsageService,
+      RequestHashCalculator requestHashCalculator,
+      PaymentLifecycleEventPublisher eventPublisher) {
+    this.paymentRepository = paymentRepository;
+    this.persistenceService = persistenceService;
+    this.walletPort = walletPort;
+    this.billerPort = billerPort;
+    this.feeCalculationPort = feeCalculationPort;
+    this.validationChain = validationChain;
+    this.agentCommissionService = agentCommissionService;
+    this.dailyUsageService = dailyUsageService;
+    this.requestHashCalculator = requestHashCalculator;
+    this.eventPublisher = eventPublisher;
+  }
+
+  /**
+   * Backward-compatible constructor for callers that predate Part 3 domain events.
+   *
+   * <p>Payments handled through this constructor behave exactly as before; only lifecycle events
+   * are omitted.
+   */
   public PaymentService(
       PaymentRepository paymentRepository,
       PaymentPersistenceService persistenceService,
@@ -71,15 +104,17 @@ public class PaymentService {
       AgentCommissionService agentCommissionService,
       DailyUsageService dailyUsageService,
       RequestHashCalculator requestHashCalculator) {
-    this.paymentRepository = paymentRepository;
-    this.persistenceService = persistenceService;
-    this.walletPort = walletPort;
-    this.billerPort = billerPort;
-    this.feeCalculationPort = feeCalculationPort;
-    this.validationChain = validationChain;
-    this.agentCommissionService = agentCommissionService;
-    this.dailyUsageService = dailyUsageService;
-    this.requestHashCalculator = requestHashCalculator;
+    this(
+        paymentRepository,
+        persistenceService,
+        walletPort,
+        billerPort,
+        feeCalculationPort,
+        validationChain,
+        agentCommissionService,
+        dailyUsageService,
+        requestHashCalculator,
+        PaymentLifecycleEventPublisher.noOp());
   }
 
   public BillInquiryResponse inquireBill(BillInquiryRequest request) {
@@ -239,7 +274,9 @@ public class PaymentService {
           walletPort.releaseHold(payment.getId());
           dailyUsageService.recordReleased(payment.getUserId(), payment.getBillAmount());
           payment.refund(trigger != null ? trigger : "HOLD_RELEASED");
-          return toPaymentResponse(persistenceService.save(payment));
+          Payment saved = persistenceService.save(payment);
+          eventPublisher.publishRefunded(saved, saved.getTotalAmount(), "HOLD_RELEASED");
+          return toPaymentResponse(saved);
         });
   }
 
@@ -318,6 +355,7 @@ public class PaymentService {
                 payment.complete(billerResult.billerTransactionReference(), "BILLER_CONFIRMED");
                 Payment saved = persistenceService.save(payment);
                 agentCommissionService.creditOnCompletion(saved);
+                eventPublisher.publishCompleted(saved);
                 return toPaymentResponse(saved);
               });
       case ACCEPTED -> toPaymentResponse(payment);
@@ -329,7 +367,9 @@ public class PaymentService {
                         ? billerResult.errorMessage()
                         : "Biller refused the payment.";
                 payment.fail("BILLER_REFUSED", message, billerResult.errorCode(), "BILLER_REFUSED");
-                return toPaymentResponse(persistenceService.save(payment));
+                Payment saved = persistenceService.save(payment);
+                eventPublisher.publishFailed(saved);
+                return toPaymentResponse(saved);
               });
       case UNKNOWN ->
           persistenceService.executeInTransaction(

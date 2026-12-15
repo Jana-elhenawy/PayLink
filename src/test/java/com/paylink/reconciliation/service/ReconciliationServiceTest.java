@@ -82,8 +82,7 @@ class ReconciliationServiceTest {
                 "ELECTROCO",
                 SETTLEMENT_DATE,
                 List.of(
-                    new SettlementItem(
-                        "PAY-REC-MATCH-1", new BigDecimal("100.00"), "PAID", "BT-1"),
+                    new SettlementItem("PAY-REC-MATCH-1", new BigDecimal("100.00"), "PAID", "BT-1"),
                     new SettlementItem(
                         "PAY-REC-MATCH-2", new BigDecimal("200.00"), "CONFIRMED", "BT-2"))));
 
@@ -99,7 +98,8 @@ class ReconciliationServiceTest {
   }
 
   @Test
-  @DisplayName("Biller PAID while PayLink is FAILED is a CRITICAL discrepancy and never mutates state")
+  @DisplayName(
+      "Biller PAID while PayLink is FAILED is a CRITICAL discrepancy and never mutates state")
   void shouldFlagCriticalDiscrepancyWhenBillerPaidAndPayLinkFailed() {
     Payment failed = payment(803, "PAY-REC-CRIT-1", PaymentStatus.FAILED, "100.00", "2.50");
     when(paymentRepository.findForBillerBetween("ELECTROCO", WINDOW_FROM, WINDOW_TO))
@@ -305,7 +305,8 @@ class ReconciliationServiceTest {
     }
     switch (status) {
       case COMPLETED -> payment.complete("TX-" + id, "BILLER_CONFIRMED");
-      case FAILED -> payment.fail("BILLER_REFUSED", "Biller refused", "E_REFUSED", "BILLER_REFUSED");
+      case FAILED ->
+          payment.fail("BILLER_REFUSED", "Biller refused", "E_REFUSED", "BILLER_REFUSED");
       case UNKNOWN -> payment.markUnknown("Biller timed out", "BILLER_OUTCOME_UNKNOWN");
       default -> {
         // Other states are not part of the reconciliation scenarios.

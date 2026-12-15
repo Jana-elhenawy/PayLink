@@ -14,6 +14,18 @@ public interface BillerPort {
 
   BillerPaymentResult submitPayment(BillerPaymentCommand command);
 
+  /**
+   * Re-queries the biller for a payment whose original outcome was inconclusive.
+   *
+   * <p>The default implementation reports {@code UNKNOWN} so existing Biller integration
+   * implementations and test doubles from Parts 1 and 2 remain source-compatible. Real adapters can
+   * override it once provider-specific status endpoints are wired.
+   */
+  default BillerStatusResponse checkPaymentStatus(String paymentReference) {
+    return BillerStatusResponse.unknown(
+        "Biller status inquiry is not supported by this integration.");
+  }
+
   record BillerInquiryCommand(
       String billerCode,
       String serviceCode,
@@ -42,6 +54,18 @@ public interface BillerPort {
       String billerTransactionReference,
       String errorCode,
       String errorMessage) {}
+
+  /** Normalized answer to a status re-query for an {@code UNKNOWN} payment. */
+  record BillerStatusResponse(
+      BillerOutcome status,
+      String billerTransactionReference,
+      String errorCode,
+      String errorMessage) {
+
+    public static BillerStatusResponse unknown(String message) {
+      return new BillerStatusResponse(BillerOutcome.UNKNOWN, null, null, message);
+    }
+  }
 
   enum BillerOutcome {
     /** Biller definitively confirmed payment completion (e.g., ElectroCo, AquaCo success). */

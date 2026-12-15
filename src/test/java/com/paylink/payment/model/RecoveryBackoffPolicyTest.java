@@ -16,8 +16,7 @@ class RecoveryBackoffPolicyTest {
   @Test
   @DisplayName("Attempt 1 is scheduled one minute after the payment enters UNKNOWN")
   void shouldScheduleFirstAttemptOneMinuteAfterUnknown() {
-    assertThat(policy.firstRetryAt(UNKNOWN_SINCE))
-        .isEqualTo(Instant.parse("2026-12-15T10:01:00Z"));
+    assertThat(policy.firstRetryAt(UNKNOWN_SINCE)).isEqualTo(Instant.parse("2026-12-15T10:01:00Z"));
   }
 
   @Test
@@ -25,8 +24,7 @@ class RecoveryBackoffPolicyTest {
   void shouldScheduleSecondAttemptFiveMinutesAfterFirstAttempt() {
     Instant firstAttempt = Instant.parse("2026-12-15T10:01:00Z");
 
-    assertThat(policy.nextRetryAt(1, firstAttempt))
-        .contains(Instant.parse("2026-12-15T10:06:00Z"));
+    assertThat(policy.nextRetryAt(1, firstAttempt)).contains(Instant.parse("2026-12-15T10:06:00Z"));
   }
 
   @Test

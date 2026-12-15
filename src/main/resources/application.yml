@@ -27,3 +27,9 @@ management:
 
 server:
   port: 8080
+
+paylink:
+  recovery:
+    # Unknown-payment status re-check cadence (attempts themselves use the 1/5/15 minute schedule).
+    retry-interval-ms: 60000
+    initial-delay-ms: 60000

@@ -120,7 +120,8 @@ class UnknownPaymentRecoveryServiceTest {
   }
 
   @Test
-  @DisplayName("First inconclusive check schedules attempt 2 five minutes later without touching funds")
+  @DisplayName(
+      "First inconclusive check schedules attempt 2 five minutes later without touching funds")
   void shouldScheduleSecondAttemptAfterFirstInconclusiveCheck() {
     Payment payment = unknownPayment(603, "PAY-REC-603", null, null);
     when(paymentRepository.findById(603)).thenReturn(Optional.of(payment));

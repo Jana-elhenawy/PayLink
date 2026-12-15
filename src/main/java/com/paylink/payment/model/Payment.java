@@ -37,6 +37,7 @@ import java.util.Objects;
 public class Payment {
 
   private static final int MONETARY_SCALE = 2;
+  private static final RecoveryBackoffPolicy RECOVERY_BACKOFF_POLICY = new RecoveryBackoffPolicy();
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -104,6 +105,18 @@ public class Payment {
   @Column(name = "unknown_since")
   private Instant unknownSince;
 
+  @Column(name = "retry_count", nullable = false)
+  private int retryCount;
+
+  @Column(name = "last_retry_at")
+  private Instant lastRetryAt;
+
+  @Column(name = "next_retry_at")
+  private Instant nextRetryAt;
+
+  @Column(name = "reconciliation_required", nullable = false)
+  private boolean reconciliationRequired;
+
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
 
@@ -153,6 +166,8 @@ public class Payment {
     this.totalAmount =
         this.billAmount.add(this.feeAmount).setScale(MONETARY_SCALE, RoundingMode.UNNECESSARY);
     this.status = PaymentStatus.INITIATED;
+    this.retryCount = 0;
+    this.reconciliationRequired = false;
     this.createdAt = now;
     this.updatedAt = now;
     this.transitions.add(
@@ -246,6 +261,29 @@ public class Payment {
   }
 
   /**
+   * Records an inconclusive status check on an {@code UNKNOWN} payment.
+   *
+   * <p>{@code nextRetryAt} may be {@code null} when the retry budget is exhausted; the caller then
+   * flags the payment for reconciliation.
+   */
+  public void recordRetryAttempt(Instant attemptedAt, Instant nextRetryAt) {
+    this.retryCount++;
+    this.lastRetryAt = Objects.requireNonNull(attemptedAt, "attemptedAt must not be null");
+    this.nextRetryAt = nextRetryAt;
+    this.updatedAt = attemptedAt;
+  }
+
+  /**
+   * Stops automatic status checks and leaves the payment in {@code UNKNOWN} for manual
+   * reconciliation. The held funds are intentionally not released.
+   */
+  public void markReconciliationRequired() {
+    this.reconciliationRequired = true;
+    this.nextRetryAt = null;
+    this.updatedAt = Instant.now();
+  }
+
+  /**
    * Executes a validated state transition requested by the active {@link PaymentState} instance.
    */
   public void applyStateTransition(
@@ -282,8 +320,14 @@ public class Payment {
     if (reasonMessage != null) {
       this.reasonMessage = reasonMessage;
     }
-    if (targetStatus == PaymentStatus.UNKNOWN && this.unknownSince == null) {
-      this.unknownSince = now;
+    if (targetStatus == PaymentStatus.UNKNOWN) {
+      if (this.unknownSince == null) {
+        this.unknownSince = now;
+        this.nextRetryAt = RECOVERY_BACKOFF_POLICY.firstRetryAt(now);
+      }
+    } else {
+      // Resolving an UNKNOWN payment cancels any pending recovery check.
+      this.nextRetryAt = null;
     }
 
     this.transitions.add(
@@ -410,6 +454,22 @@ public class Payment {
 
   public Instant getUnknownSince() {
     return unknownSince;
+  }
+
+  public int getRetryCount() {
+    return retryCount;
+  }
+
+  public Instant getLastRetryAt() {
+    return lastRetryAt;
+  }
+
+  public Instant getNextRetryAt() {
+    return nextRetryAt;
+  }
+
+  public boolean isReconciliationRequired() {
+    return reconciliationRequired;
   }
 
   public Instant getCreatedAt() {
