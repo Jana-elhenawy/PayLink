@@ -11,9 +11,9 @@ import com.paylink.domain.account.AccountRole;
 import java.lang.reflect.Method;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.method.HandlerMethod;
@@ -97,7 +97,7 @@ class RoleAuthorizationInterceptorTest {
             });
   }
 
-  @Configuration
+  @TestConfiguration
   static class CustomProviderConfig {
     static final CurrentUserProvider CUSTOM_PROVIDER =
         request -> Optional.of(new CurrentUser(99, AccountRole.ADMIN));
