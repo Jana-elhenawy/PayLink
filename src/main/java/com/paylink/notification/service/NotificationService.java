@@ -22,8 +22,8 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -65,38 +65,57 @@ public class NotificationService {
 
   /**
    * Creates one notification per channel ({@code SMS}, {@code PUSH}) and attempts immediate
-   * delivery independently for each channel. Uses {@link Propagation#REQUIRES_NEW} when called
-   * inside a payment transaction so provider/notification persistence never rolls back payment
-   * state or ledger entries.
+   * delivery independently for each channel.
+   *
+   * <p>Each channel is persisted and delivered independently: a unique-constraint conflict ({@link
+   * DataIntegrityViolationException} from concurrent/duplicate events) or a provider failure on one
+   * channel never affects the other channel or the caller.
    */
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
   public List<NotificationResponse> send(SendNotificationRequest request) {
     validateSendRequest(request);
     String body = renderBody(request);
     String templateCode = request.templateCode().name();
+    String paymentReference = request.paymentReference().trim();
     Instant now = clock.instant();
 
     List<NotificationResponse> responses = new ArrayList<>();
     for (NotificationChannel channel : NotificationChannel.values()) {
-      if (notificationRepository.existsByPaymentReferenceAndChannelAndTemplateCode(
-          request.paymentReference().trim(), channel, templateCode)) {
-        continue;
+      NotificationResponse response =
+          sendForChannel(paymentReference, request.userId(), channel, templateCode, body, now);
+      if (response != null) {
+        responses.add(response);
       }
-      Notification notification =
-          new Notification(
-              request.paymentReference().trim(),
-              request.userId(),
-              channel,
-              templateCode,
-              body,
-              now);
-      notification = notificationRepository.save(notification);
-      NotificationAttempt attempt = attemptDelivery(notification);
-      List<NotificationAttemptResponse> history =
-          attempt != null ? List.of(NotificationAttemptResponse.from(attempt)) : List.of();
-      responses.add(NotificationResponse.from(notification, history));
     }
     return responses;
+  }
+
+  private NotificationResponse sendForChannel(
+      String paymentReference,
+      Integer userId,
+      NotificationChannel channel,
+      String templateCode,
+      String body,
+      Instant now) {
+    if (notificationRepository.existsByPaymentReferenceAndChannelAndTemplateCode(
+        paymentReference, channel, templateCode)) {
+      return null;
+    }
+    Notification notification =
+        new Notification(paymentReference, userId, channel, templateCode, body, now);
+    try {
+      notification = notificationRepository.save(notification);
+    } catch (DataIntegrityViolationException ex) {
+      log.info(
+          "Duplicate notification ignored for paymentReference={}, channel={}, template={}",
+          paymentReference,
+          channel,
+          templateCode);
+      return null;
+    }
+    NotificationAttempt attempt = attemptDelivery(notification);
+    List<NotificationAttemptResponse> history =
+        attempt != null ? List.of(NotificationAttemptResponse.from(attempt)) : List.of();
+    return NotificationResponse.from(notification, history);
   }
 
   /** Processes all {@code PENDING} notifications whose {@code nextAttemptAt} is due. */
@@ -201,6 +220,9 @@ public class NotificationService {
               request.occurredAt());
       case PAYMENT_FAILED ->
           templates.renderPaymentFailed(request.paymentReference(), request.failureReason());
+      case PAYMENT_REFUNDED ->
+          templates.renderPaymentRefunded(
+              request.paymentReference(), request.amount(), request.failureReason());
     };
   }
 

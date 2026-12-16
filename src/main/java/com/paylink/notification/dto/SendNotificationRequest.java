@@ -49,4 +49,18 @@ public record SendNotificationRequest(
         null,
         failureReason);
   }
+
+  public static SendNotificationRequest paymentRefunded(
+      String paymentReference, Integer userId, BigDecimal refundedAmount, String reason) {
+    return new SendNotificationRequest(
+        paymentReference,
+        userId,
+        NotificationTemplateCode.PAYMENT_REFUNDED,
+        null,
+        refundedAmount,
+        null,
+        null,
+        null,
+        reason);
+  }
 }

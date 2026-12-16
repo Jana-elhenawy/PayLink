@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 
 class NotificationServiceTest {
 
@@ -233,5 +234,33 @@ class NotificationServiceTest {
     assertEquals(1, responses.size());
     assertEquals(1, responses.get(0).attemptHistory().size());
     verify(notificationRepository).findByPaymentReferenceOrderByIdAsc("PAY-200");
+  }
+
+  @Test
+  void concurrentDuplicateOnOneChannelDoesNotAffectOtherChannel() {
+    when(notificationRepository.save(any(Notification.class)))
+        .thenAnswer(
+            inv -> {
+              Notification n = inv.getArgument(0);
+              if (n.getChannel() == NotificationChannel.SMS) {
+                throw new DataIntegrityViolationException("Unique constraint violation");
+              }
+              var field = Notification.class.getDeclaredField("id");
+              field.setAccessible(true);
+              field.set(n, 2);
+              return n;
+            });
+
+    SendNotificationRequest req =
+        SendNotificationRequest.paymentRefunded(
+            "PAY-300", 5, new BigDecimal("75.00"), "Approved refund");
+
+    List<NotificationResponse> responses = service.send(req);
+
+    assertEquals(1, responses.size());
+    assertEquals(NotificationChannel.PUSH, responses.get(0).channel());
+    assertEquals("PAYMENT_REFUNDED", responses.get(0).templateCode());
+    assertEquals(NotificationStatus.DELIVERED, responses.get(0).status());
+    verify(pushProvider).sendPush(eq(5), any());
   }
 }
