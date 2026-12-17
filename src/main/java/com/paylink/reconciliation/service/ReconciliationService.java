@@ -150,6 +150,23 @@ public class ReconciliationService {
         continue;
       }
 
+      if (payment.getStatus() != PaymentStatus.COMPLETED) {
+        addDiscrepancy(
+            run,
+            payment,
+            reference,
+            item.billerTransactionId(),
+            DiscrepancyType.STATUS_MISMATCH,
+            item.billerStatus(),
+            payment.getStatus().name(),
+            item.amount(),
+            payment.getBillAmount(),
+            "Biller settled a payment that PayLink recorded as "
+                + payment.getStatus().name()
+                + "; manual resolution required.");
+        continue;
+      }
+
       if (!amountMatches(payment, item.amount())) {
         addDiscrepancy(
             run,

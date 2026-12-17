@@ -274,8 +274,8 @@ public class PaymentService {
           if (!payment.isHoldReleased()) {
             walletPort.releaseHold(payment.getId());
             payment.markHoldReleased();
+            dailyUsageService.recordReleased(payment.getUserId(), payment.getBillAmount());
           }
-          dailyUsageService.recordReleased(payment.getUserId(), payment.getBillAmount());
           payment.refund(trigger != null ? trigger : "HOLD_RELEASED");
           Payment saved = persistenceService.save(payment);
           eventPublisher.publishRefunded(saved, saved.getTotalAmount(), "HOLD_RELEASED");
@@ -373,6 +373,7 @@ public class PaymentService {
                 if (!payment.isHoldReleased()) {
                   walletPort.releaseHold(payment.getId());
                   payment.markHoldReleased();
+                  dailyUsageService.recordReleased(payment.getUserId(), payment.getBillAmount());
                 }
                 Payment saved = persistenceService.save(payment);
                 eventPublisher.publishFailed(saved);

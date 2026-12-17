@@ -239,6 +239,36 @@ class ReconciliationServiceTest {
   }
 
   @Test
+  @DisplayName(
+      "Biller PAID while PayLink is REFUNDED with the same amount is recorded as a discrepancy")
+  void shouldFlagRefundedPaymentWhenBillerReportsPaid() {
+    Payment refunded = payment(810, "PAY-REC-REF-1", PaymentStatus.REFUNDED, "100.00", "2.50");
+    when(paymentRepository.findForBillerBetween("ELECTROCO", WINDOW_FROM, WINDOW_TO))
+        .thenReturn(List.of(refunded));
+
+    ReconciliationRunResponse response =
+        reconciliationService.runReconciliation(
+            new BillerSettlementReport(
+                "ELECTROCO",
+                SETTLEMENT_DATE,
+                List.of(
+                    new SettlementItem(
+                        "PAY-REC-REF-1", new BigDecimal("100.00"), "PAID", "BT-REF"))));
+
+    assertThat(response.matchedCount()).isZero();
+    assertThat(response.discrepancyCount()).isGreaterThanOrEqualTo(1);
+    assertThat(response.discrepancies())
+        .singleElement()
+        .satisfies(
+            discrepancy -> {
+              assertThat(discrepancy.type()).isEqualTo(DiscrepancyType.STATUS_MISMATCH);
+              assertThat(discrepancy.paylinkStatus()).isEqualTo("REFUNDED");
+              assertThat(discrepancy.billerStatus()).isEqualTo("PAID");
+            });
+    verify(eventPublisher).publishEvent(any(ReconciliationDiscrepancyDetectedEvent.class));
+  }
+
+  @Test
   @DisplayName("Non-paid settlement lines do not create discrepancies")
   void shouldIgnoreNonPaidSettlementLines() {
     Payment completed = payment(807, "PAY-REC-REV-1", PaymentStatus.COMPLETED, "100.00", "0.00");
@@ -299,7 +329,8 @@ class ReconciliationServiceTest {
     ReflectionTestUtils.setField(payment, "id", id);
     if (status == PaymentStatus.COMPLETED
         || status == PaymentStatus.FAILED
-        || status == PaymentStatus.UNKNOWN) {
+        || status == PaymentStatus.UNKNOWN
+        || status == PaymentStatus.REFUNDED) {
       payment.holdFunds("HOLD-" + id, "WALLET_HOLD_CONFIRMED");
       payment.sendToBiller("BILLER_DISPATCHED");
     }
@@ -308,6 +339,11 @@ class ReconciliationServiceTest {
       case FAILED ->
           payment.fail("BILLER_REFUSED", "Biller refused", "E_REFUSED", "BILLER_REFUSED");
       case UNKNOWN -> payment.markUnknown("Biller timed out", "BILLER_OUTCOME_UNKNOWN");
+      case REFUNDED -> {
+        payment.fail("BILLER_REFUSED", "Biller refused", "E_REFUSED", "BILLER_REFUSED");
+        payment.markHoldReleased();
+        payment.refund("REFUND_REQUESTED");
+      }
       default -> {
         // Other states are not part of the reconciliation scenarios.
       }

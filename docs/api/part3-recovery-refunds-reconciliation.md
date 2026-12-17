@@ -75,6 +75,7 @@ Discrepancies persisted per run:
 |---|---|---|
 | `PAID_AT_BILLER_FAILED_IN_PAYLINK` | `CRITICAL` | Biller settled, PayLink `FAILED` (state is **not** changed) |
 | `PAID_AT_BILLER_UNKNOWN_IN_PAYLINK` | `HIGH` | Biller settled, PayLink `UNKNOWN` (state is **not** changed) |
+| `STATUS_MISMATCH` | `HIGH` | Biller settled, PayLink holds another non-`COMPLETED` state (e.g. `REFUNDED`) |
 | `AMOUNT_MISMATCH` | `MEDIUM` | Settled amount matches neither `bill_amount` nor `total_amount` |
 | `MISSING_IN_PAYLINK` | `HIGH` | Settled reference has no PayLink payment |
 | `MISSING_IN_BILLER` | `HIGH` | PayLink `COMPLETED` payment absent from the report |
@@ -98,6 +99,6 @@ AFTER_COMMIT)`.
 
 ## 5. Migration
 
-`V4__create_recovery_reconciliation_tables.sql` adds the recovery columns/index to `payments` and
+`V10__create_recovery_reconciliation_tables.sql` adds the recovery columns/index to `payments` and
 creates `refund_records`, `reconciliation_runs`, and `reconciliation_discrepancies`. V1–V3 are
 unchanged. All DDL is guarded with `IF COL_LENGTH` / `IF OBJECT_ID` like V3.
