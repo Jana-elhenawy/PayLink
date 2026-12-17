@@ -28,6 +28,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 
@@ -48,8 +49,15 @@ class TopUpNetCallbackServiceTest {
     eventPublisher = mock(ApplicationEventPublisher.class);
   }
 
-  private TopUpNetCallbackService service(Optional<CallbackStateLookup> lookup) {
-    return new TopUpNetCallbackService(properties, repository, writer, eventPublisher, lookup);
+  private TopUpNetCallbackService service(CallbackStateLookup lookup) {
+    @SuppressWarnings("unchecked")
+    ObjectProvider<CallbackStateLookup> provider = mock(ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(lookup);
+    return new TopUpNetCallbackService(properties, repository, writer, eventPublisher, provider);
+  }
+
+  private TopUpNetCallbackService serviceWithoutLookup() {
+    return service(null);
   }
 
   private String payload(String reference, String status, String eventId) {
@@ -70,7 +78,7 @@ class TopUpNetCallbackServiceTest {
     String body = payload("PAY-1", "SUCCESS", "EVENT-1");
 
     CallbackHandlingResult result =
-        service(Optional.empty()).handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
+        serviceWithoutLookup().handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
 
     assertEquals(CallbackHandlingResult.PROCESSED, result);
     ArgumentCaptor<CallbackEventEntity> saved = ArgumentCaptor.forClass(CallbackEventEntity.class);
@@ -98,7 +106,7 @@ class TopUpNetCallbackServiceTest {
     CallbackException exception =
         assertThrows(
             CallbackException.class,
-            () -> service(Optional.empty()).handle("wrong", body.getBytes(StandardCharsets.UTF_8)));
+            () -> serviceWithoutLookup().handle("wrong", body.getBytes(StandardCharsets.UTF_8)));
 
     assertEquals("CALLBACK_UNAUTHENTICATED", exception.getCode());
     verifyNoInteractions(repository, writer, eventPublisher);
@@ -113,7 +121,7 @@ class TopUpNetCallbackServiceTest {
         assertThrows(
             CallbackException.class,
             () ->
-                service(Optional.empty())
+                serviceWithoutLookup()
                     .handle(sign(body), body.getBytes(StandardCharsets.UTF_8)));
 
     assertEquals("CALLBACK_UNAUTHENTICATED", exception.getCode());
@@ -125,7 +133,7 @@ class TopUpNetCallbackServiceTest {
     when(repository.existsByEventKey("E:EVENT-1")).thenReturn(true);
 
     CallbackHandlingResult result =
-        service(Optional.empty()).handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
+        serviceWithoutLookup().handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
 
     assertEquals(CallbackHandlingResult.DUPLICATE, result);
     verify(writer, never()).save(any());
@@ -140,7 +148,7 @@ class TopUpNetCallbackServiceTest {
         .save(any(CallbackEventEntity.class));
 
     CallbackHandlingResult result =
-        service(Optional.empty()).handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
+        serviceWithoutLookup().handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
 
     assertEquals(CallbackHandlingResult.DUPLICATE, result);
     verifyNoInteractions(eventPublisher);
@@ -154,7 +162,7 @@ class TopUpNetCallbackServiceTest {
     String body = payload("PAY-1", "SUCCESS", "EVENT-1");
 
     CallbackHandlingResult result =
-        service(Optional.of(lookup)).handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
+        service(lookup).handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
 
     assertEquals(CallbackHandlingResult.IGNORED, result);
     ArgumentCaptor<CallbackEventEntity> saved = ArgumentCaptor.forClass(CallbackEventEntity.class);
@@ -172,7 +180,7 @@ class TopUpNetCallbackServiceTest {
 
     assertEquals(
         CallbackHandlingResult.IGNORED,
-        service(Optional.of(lookup)).handle(sign(body), body.getBytes(StandardCharsets.UTF_8)));
+        service(lookup).handle(sign(body), body.getBytes(StandardCharsets.UTF_8)));
     verifyNoInteractions(eventPublisher);
   }
 
@@ -181,7 +189,7 @@ class TopUpNetCallbackServiceTest {
     String accepted = payload("PAY-1", "ACCEPTED", "EVENT-A");
     assertEquals(
         CallbackHandlingResult.IGNORED,
-        service(Optional.empty())
+        serviceWithoutLookup()
             .handle(sign(accepted), accepted.getBytes(StandardCharsets.UTF_8)));
     ArgumentCaptor<CallbackEventEntity> saved = ArgumentCaptor.forClass(CallbackEventEntity.class);
     verify(writer).save(saved.capture());
@@ -193,7 +201,7 @@ class TopUpNetCallbackServiceTest {
     String unmapped = payload("PAY-1", "FUTURE_STATUS", "EVENT-U");
     assertEquals(
         CallbackHandlingResult.IGNORED,
-        service(Optional.empty())
+        serviceWithoutLookup()
             .handle(sign(unmapped), unmapped.getBytes(StandardCharsets.UTF_8)));
     ArgumentCaptor<CallbackEventEntity> saved2 = ArgumentCaptor.forClass(CallbackEventEntity.class);
     verify(writer, org.mockito.Mockito.times(2)).save(saved2.capture());
@@ -213,7 +221,7 @@ class TopUpNetCallbackServiceTest {
 
     String body = payload("PAY-2", "FAILED", "EVENT-FAILED");
     CallbackHandlingResult result =
-        service(Optional.empty()).handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
+        serviceWithoutLookup().handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
 
     assertEquals(CallbackHandlingResult.PROCESSED, result);
     verify(writer).save(saved.capture());
@@ -232,9 +240,9 @@ class TopUpNetCallbackServiceTest {
     when(repository.existsByEventKey(expectedKey)).thenReturn(false, true);
 
     CallbackHandlingResult first =
-        service(Optional.empty()).handle(sign(payload), payload.getBytes(StandardCharsets.UTF_8));
+        serviceWithoutLookup().handle(sign(payload), payload.getBytes(StandardCharsets.UTF_8));
     CallbackHandlingResult second =
-        service(Optional.empty()).handle(sign(payload), payload.getBytes(StandardCharsets.UTF_8));
+        serviceWithoutLookup().handle(sign(payload), payload.getBytes(StandardCharsets.UTF_8));
 
     assertEquals(CallbackHandlingResult.PROCESSED, first);
     assertEquals(CallbackHandlingResult.DUPLICATE, second);
@@ -251,7 +259,7 @@ class TopUpNetCallbackServiceTest {
         assertThrows(
                 CallbackException.class,
                 () ->
-                    service(Optional.empty())
+                    serviceWithoutLookup()
                         .handle(sign(malformed), malformed.getBytes(StandardCharsets.UTF_8)))
             .getCode());
 
@@ -263,7 +271,7 @@ class TopUpNetCallbackServiceTest {
         assertThrows(
                 CallbackException.class,
                 () ->
-                    service(Optional.empty())
+                    serviceWithoutLookup()
                         .handle(sign(body), body.getBytes(StandardCharsets.UTF_8)))
             .getCode());
     verifyNoInteractions(writer, eventPublisher);

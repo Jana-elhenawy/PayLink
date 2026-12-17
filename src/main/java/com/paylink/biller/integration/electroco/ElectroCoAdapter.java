@@ -108,7 +108,18 @@ public class ElectroCoAdapter implements BillerAdapter {
       }
 
       String response = postSigned(config, routing, config.getInquiryPath(), body);
-      JsonNode json = objectMapper.readTree(response);
+      JsonNode json = parseResponse(response);
+      if (json == null) {
+        return new BillerInquiryResult(
+            command.billerCode(),
+            command.serviceCode(),
+            command.accountIdentifier(),
+            null,
+            null,
+            false,
+            "BILLER_UNAVAILABLE",
+            "ElectroCo inquiry response was empty or inconclusive.");
+      }
       String status = text(json, config, "status");
       String amountText = text(json, config, "bill-amount");
       String errorCode = text(json, config, "error-code");
@@ -210,7 +221,15 @@ public class ElectroCoAdapter implements BillerAdapter {
       body.put(amountField(config), toProviderAmount(config, command.amount()));
 
       String response = postSigned(config, routing, config.getPaymentPath(), body);
-      return mapPayment(config, objectMapper.readTree(response));
+      JsonNode json = parseResponse(response);
+      if (json == null) {
+        return new BillerPaymentResult(
+            BillerOutcome.UNKNOWN,
+            null,
+            "BILLER_UNAVAILABLE",
+            "ElectroCo payment response was empty or inconclusive.");
+      }
+      return mapPayment(config, json);
     } catch (BillerIntegrationException ex) {
       // Configuration/version errors are not provider outages, and never definitive refusals.
       return new BillerPaymentResult(BillerOutcome.UNKNOWN, null, ex.getCode(), ex.getMessage());
@@ -283,9 +302,7 @@ public class ElectroCoAdapter implements BillerAdapter {
       String responseBody = ex.getResponseBodyAsString(StandardCharsets.UTF_8);
       // Only 4xx responses may carry definitive provider refusals/not-found contracts.
       // 5xx is transport/provider failure and must remain UNKNOWN even if body contains tokens.
-      if (ex.getStatusCode().is4xxClientError()
-          && responseBody != null
-          && !responseBody.isBlank()) {
+      if (ex.getStatusCode().is4xxClientError() && !responseBody.isBlank()) {
         return responseBody;
       }
       // Preserve diagnostics without exposing secrets (status only; body may be sensitive).
@@ -341,10 +358,24 @@ public class ElectroCoAdapter implements BillerAdapter {
         : value.setScale(2, RoundingMode.UNNECESSARY);
   }
 
+  private JsonNode parseResponse(String response) throws JsonProcessingException {
+    if (response == null || response.isBlank()) {
+      return null;
+    }
+    JsonNode json = objectMapper.readTree(response);
+    return json == null || json.isMissingNode() || json.isNull() ? null : json;
+  }
+
   private static String text(
       JsonNode json, BillerIntegrationProperties.ElectroCo config, String logicalName) {
+    if (json == null || json.isMissingNode() || json.isNull()) {
+      return null;
+    }
     String fieldName = config.getResponseFields().get(logicalName);
-    JsonNode node = fieldName == null ? null : json.get(fieldName);
+    if (fieldName == null || fieldName.isBlank()) {
+      return null;
+    }
+    JsonNode node = json.get(fieldName);
     return node == null || node.isNull() ? null : node.asText();
   }
 }

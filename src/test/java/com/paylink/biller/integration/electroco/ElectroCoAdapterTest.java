@@ -2,6 +2,7 @@ package com.paylink.biller.integration.electroco;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.paylink.biller.config.BillerIntegrationProperties;
@@ -370,6 +371,80 @@ class ElectroCoAdapterTest {
             exchange -> LocalProviderServer.respond(exchange, 200, "application/json", "{bad"))) {
       var result = adapter.inquire(inquiry(), routing(server.baseUrl(), Duration.ofSeconds(5)));
       assertFalse(result.billFound());
+      assertEquals("BILLER_UNAVAILABLE", result.errorCode());
+    }
+  }
+
+  @Test
+  void emptyOrBlankInquiryResponseIsInconclusive() throws Exception {
+    try (LocalProviderServer server =
+        new LocalProviderServer(
+            "/inquiry", exchange -> LocalProviderServer.respond(exchange, 200, "text/plain", ""))) {
+      var result = adapter.inquire(inquiry(), routing(server.baseUrl(), Duration.ofSeconds(5)));
+
+      assertFalse(result.billFound());
+      assertEquals("BILLER_UNAVAILABLE", result.errorCode());
+      assertTrue(result.errorMessage().contains("inconclusive"));
+    }
+
+    try (LocalProviderServer server =
+        new LocalProviderServer(
+            "/inquiry",
+            exchange -> LocalProviderServer.respond(exchange, 200, "application/json", "   "))) {
+      var result = adapter.inquire(inquiry(), routing(server.baseUrl(), Duration.ofSeconds(5)));
+
+      assertFalse(result.billFound());
+      assertEquals("BILLER_UNAVAILABLE", result.errorCode());
+    }
+  }
+
+  @Test
+  void emptyOrBlankPaymentResponseIsUnknownNotRefused() throws Exception {
+    try (LocalProviderServer server =
+        new LocalProviderServer(
+            "/payment", exchange -> LocalProviderServer.respond(exchange, 200, "text/plain", ""))) {
+      var result =
+          adapter.submitPayment(payment(), routing(server.baseUrl(), Duration.ofSeconds(5)));
+
+      assertEquals(BillerOutcome.UNKNOWN, result.status());
+      assertEquals("BILLER_UNAVAILABLE", result.errorCode());
+      assertTrue(result.errorMessage().contains("inconclusive"));
+    }
+
+    try (LocalProviderServer server =
+        new LocalProviderServer(
+            "/payment",
+            exchange -> LocalProviderServer.respond(exchange, 200, "application/json", "   "))) {
+      var result =
+          adapter.submitPayment(payment(), routing(server.baseUrl(), Duration.ofSeconds(5)));
+
+      assertEquals(BillerOutcome.UNKNOWN, result.status());
+      assertNotEquals(BillerOutcome.REFUSED, result.status());
+      assertEquals("BILLER_UNAVAILABLE", result.errorCode());
+    }
+  }
+
+  @Test
+  void jsonNullResponseIsInconclusive() throws Exception {
+    try (LocalProviderServer server =
+        new LocalProviderServer(
+            "/inquiry",
+            exchange -> LocalProviderServer.respond(exchange, 200, "application/json", "null"))) {
+      var result = adapter.inquire(inquiry(), routing(server.baseUrl(), Duration.ofSeconds(5)));
+
+      assertFalse(result.billFound());
+      assertEquals("BILLER_UNAVAILABLE", result.errorCode());
+    }
+
+    try (LocalProviderServer server =
+        new LocalProviderServer(
+            "/payment",
+            exchange -> LocalProviderServer.respond(exchange, 200, "application/json", "null"))) {
+      var result =
+          adapter.submitPayment(payment(), routing(server.baseUrl(), Duration.ofSeconds(5)));
+
+      assertEquals(BillerOutcome.UNKNOWN, result.status());
+      assertNotEquals(BillerOutcome.REFUSED, result.status());
       assertEquals("BILLER_UNAVAILABLE", result.errorCode());
     }
   }
