@@ -69,6 +69,29 @@ public class UserAccount {
 
   protected UserAccount() {}
 
+  public static UserAccount register(
+      String fullName,
+      String mobileNumber,
+      String passwordHash,
+      AccountRole role,
+      LocalDateTime now) {
+    UserAccount account = new UserAccount();
+    account.fullName = fullName;
+    account.mobileNumber = mobileNumber;
+    account.passwordHash = passwordHash;
+    account.accountRole = role;
+    account.verificationLevel = VerificationLevel.BASIC;
+    account.blocked = false;
+    account.createdAt = now;
+    account.updatedAt = now;
+    return account;
+  }
+
+  public void upgradeToVerified(LocalDateTime now) {
+    this.verificationLevel = VerificationLevel.VERIFIED;
+    this.updatedAt = now;
+  }
+
   public Integer getId() {
     return id;
   }

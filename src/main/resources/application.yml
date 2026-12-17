@@ -38,6 +38,12 @@ management:
 server:
   port: 8080
 
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: true
+
 paylink:
   notifications:
     max-retries: 3

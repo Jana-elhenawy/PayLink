@@ -155,6 +155,18 @@ class AuditControllerTest {
   }
 
   @Test
+  void returns200ForFinanceReadOnly() throws Exception {
+    UserAccount finance = mockAccount(2, AccountRole.FINANCE);
+    when(callerAccountRepository.findById(2)).thenReturn(Optional.of(finance));
+    when(auditService.search(any(), any(), any(), any(), any(), any()))
+        .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
+
+    mockMvc
+        .perform(get("/api/audit").header(HeaderCurrentUserProvider.CALLER_ID_HEADER, "2"))
+        .andExpect(status().isOk());
+  }
+
+  @Test
   void writeMethodsAreNotSupportedOnAuditEndpoint() throws Exception {
     UserAccount admin = mockAccount(1, AccountRole.ADMIN);
     when(callerAccountRepository.findById(1)).thenReturn(Optional.of(admin));

@@ -4,5 +4,6 @@ public enum AccountRole {
   CUSTOMER,
   AGENT,
   SUPPORT,
-  ADMIN
+  ADMIN,
+  FINANCE
 }
