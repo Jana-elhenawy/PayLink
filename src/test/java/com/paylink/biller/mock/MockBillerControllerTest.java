@@ -55,11 +55,12 @@ class MockBillerControllerTest {
     String request =
         "<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\">"
             + "<soapenv:Body><aq:InquireBill xmlns:aq=\"http://paylink.local/mock/aquaco\">"
-            + "<aq:AccountIdentifier>METER-1</aq:AccountIdentifier><aq:AmountEgp>100.00</aq:AmountEgp>"
+            + "<aq:AccountIdentifier>METER-1</aq:AccountIdentifier>"
             + "</aq:InquireBill></soapenv:Body></soapenv:Envelope>";
 
-    assertTrue(
-        controller.aquaCoSoap(request, "SUCCESS").getBody().contains("<Status>CONFIRMED</Status>"));
+    String successBody = controller.aquaCoSoap(request, "SUCCESS").getBody();
+    assertTrue(successBody.contains("<Status>CONFIRMED</Status>"));
+    assertTrue(successBody.contains("<AmountEgp>120.00</AmountEgp>"), "body=" + successBody);
     assertTrue(
         controller.aquaCoSoap(request, "REFUSED").getBody().contains("<Status>REFUSED</Status>"));
     assertTrue(controller.aquaCoSoap(request, "SOAP_FAULT").getBody().contains("Fault"));

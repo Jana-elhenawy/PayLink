@@ -15,6 +15,14 @@ public interface BillerAdapter {
 
   String providerCode();
 
+  /**
+   * Optional API version supported by this adapter (e.g. {@code "v2"}). Returning {@code null}
+   * indicates a provider-wide adapter rather than a version-specific registration.
+   */
+  default String apiVersion() {
+    return null;
+  }
+
   BillerInquiryResult inquire(BillerInquiryCommand command, BillerRouting routing);
 
   BillerPaymentResult submitPayment(BillerPaymentCommand command, BillerRouting routing);

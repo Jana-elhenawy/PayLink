@@ -2,6 +2,7 @@ package com.paylink.biller.contract;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -29,12 +30,13 @@ public class InquiryAmountCache {
 
   public Optional<BigDecimal> find(
       String billerCode, String serviceCode, String accountIdentifier) {
-    Entry entry = entries.get(key(billerCode, serviceCode, accountIdentifier));
+    String key = key(billerCode, serviceCode, accountIdentifier);
+    Entry entry = entries.get(key);
     if (entry == null) {
       return Optional.empty();
     }
     if (entry.expiresAt().isBefore(Instant.now())) {
-      entries.remove(key(billerCode, serviceCode, accountIdentifier));
+      entries.remove(key);
       return Optional.empty();
     }
     return Optional.of(entry.amount());
@@ -45,7 +47,15 @@ public class InquiryAmountCache {
   }
 
   private static String key(String billerCode, String serviceCode, String accountIdentifier) {
-    return billerCode + "|" + serviceCode + "|" + accountIdentifier;
+    return normalize(billerCode)
+        + "|"
+        + normalize(serviceCode)
+        + "|"
+        + normalize(accountIdentifier);
+  }
+
+  private static String normalize(String value) {
+    return value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
   }
 
   private record Entry(BigDecimal amount, Instant expiresAt) {}

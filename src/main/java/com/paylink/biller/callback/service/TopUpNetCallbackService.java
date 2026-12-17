@@ -5,14 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.paylink.biller.callback.entity.CallbackEventEntity;
 import com.paylink.biller.callback.repository.CallbackEventRepository;
 import com.paylink.biller.config.BillerIntegrationProperties;
-import com.paylink.biller.contract.BillerCallback;
 import com.paylink.biller.contract.BillerCallbackEvent;
 import com.paylink.biller.contract.CallbackHandlingResult;
 import com.paylink.biller.exception.CallbackException;
 import com.paylink.biller.integration.http.SignatureUtil;
 import com.paylink.biller.integration.topupnet.TopUpNetAdapter;
 import com.paylink.payment.port.BillerPort.BillerOutcome;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
@@ -20,6 +18,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
@@ -30,6 +29,7 @@ import org.springframework.stereotype.Service;
  * publishes a normalized event; Mazen's module decides the lifecycle transition.
  */
 @Service
+@Profile("billers")
 public class TopUpNetCallbackService {
 
   private static final Logger log = LoggerFactory.getLogger(TopUpNetCallbackService.class);
@@ -92,7 +92,7 @@ public class TopUpNetCallbackService {
     }
 
     BillerOutcome outcome = mapOutcome(config, status);
-    if (outcome == null) {
+    if (outcome == BillerOutcome.ACCEPTED) {
       return recordAndReturn(
           eventKey,
           externalEventId,
@@ -220,7 +220,7 @@ public class TopUpNetCallbackService {
       return BillerOutcome.REFUSED;
     }
     if (config.getAcceptedValues().contains(normalized)) {
-      return null;
+      return BillerOutcome.ACCEPTED;
     }
     return BillerOutcome.UNKNOWN;
   }
@@ -228,17 +228,5 @@ public class TopUpNetCallbackService {
   private static String text(JsonNode json, String fieldName) {
     JsonNode node = json == null || fieldName == null ? null : json.get(fieldName);
     return node == null || node.isNull() ? null : node.asText();
-  }
-
-  /** Convenience factory used by tests and by the mock callback dispatcher. */
-  public BillerCallback normalized(
-      String paymentReference, BillerOutcome outcome, String payloadHash) {
-    return new BillerCallback(
-        TopUpNetAdapter.PROVIDER_CODE, null, paymentReference, outcome, payloadHash, Instant.now());
-  }
-
-  /** Constant used to avoid importing Jackson types in callers that only need raw payload bytes. */
-  public static java.nio.charset.Charset payloadCharset() {
-    return StandardCharsets.UTF_8;
   }
 }

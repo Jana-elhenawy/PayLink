@@ -6,6 +6,7 @@ import com.paylink.biller.contract.BillerRouting;
 import com.paylink.biller.contract.BillerStatusCommand;
 import com.paylink.biller.contract.BillerStatusResult;
 import com.paylink.biller.contract.InquiryAmountCache;
+import com.paylink.biller.exception.BillerIntegrationException;
 import com.paylink.biller.integration.http.ProviderHttpClient;
 import com.paylink.payment.port.BillerPort.BillerInquiryCommand;
 import com.paylink.payment.port.BillerPort.BillerInquiryResult;
@@ -14,6 +15,7 @@ import com.paylink.payment.port.BillerPort.BillerPaymentCommand;
 import com.paylink.payment.port.BillerPort.BillerPaymentResult;
 import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -22,8 +24,11 @@ import java.util.Optional;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClientException;
 import org.w3c.dom.Document;
 import org.w3c.dom.NodeList;
 
@@ -34,6 +39,7 @@ import org.w3c.dom.NodeList;
  * provider contract. Defaults in application-billers.yml are for the local mock only.
  */
 @Component
+@Profile("billers")
 public class AquaCoAdapter implements BillerAdapter {
 
   public static final String PROVIDER_CODE = "AQUACO";
@@ -60,13 +66,27 @@ public class AquaCoAdapter implements BillerAdapter {
 
   @Override
   public BillerInquiryResult inquire(BillerInquiryCommand command, BillerRouting routing) {
+    if (command == null
+        || command.accountIdentifier() == null
+        || command.accountIdentifier().isBlank()) {
+      return new BillerInquiryResult(
+          command != null ? command.billerCode() : null,
+          command != null ? command.serviceCode() : null,
+          command != null ? command.accountIdentifier() : null,
+          null,
+          null,
+          false,
+          "INVALID_INPUT",
+          "Account identifier is required for AquaCo inquiry.");
+    }
     BillerIntegrationProperties.AquaCo config = properties.getAquaco();
-    String request =
-        soapRequest(
-            config,
-            config.getInquiryOperation(),
-            element(config, "account", command.accountIdentifier()));
     try {
+      requireRouting(routing);
+      String request =
+          soapRequest(
+              config,
+              config.getInquiryOperation(),
+              element(config, "account", command.accountIdentifier().trim()));
       Document response = parse(send(routing, config, request));
       if (hasFault(response)) {
         return notFoundResult(command, "AQUACO_SOAP_FAULT", "AquaCo SOAP fault during inquiry.");
@@ -87,12 +107,17 @@ public class AquaCoAdapter implements BillerAdapter {
           command.billerCode(),
           command.serviceCode(),
           command.accountIdentifier(),
-          new BigDecimal(amount).setScale(2),
+          new BigDecimal(amount).setScale(2, RoundingMode.UNNECESSARY),
           reference,
           true,
           null,
           null);
-    } catch (RuntimeException ex) {
+    } catch (BillerIntegrationException ex) {
+      return notFoundResult(command, ex.getCode(), ex.getMessage());
+    } catch (RestClientException
+        | IllegalArgumentException
+        | IllegalStateException
+        | ArithmeticException ex) {
       log.warn("AquaCo inquiry was inconclusive: {}", ex.getMessage());
       return notFoundResult(command, "BILLER_UNAVAILABLE", "AquaCo inquiry was inconclusive.");
     }
@@ -100,6 +125,20 @@ public class AquaCoAdapter implements BillerAdapter {
 
   @Override
   public BillerPaymentResult submitPayment(BillerPaymentCommand command, BillerRouting routing) {
+    if (command == null
+        || command.paymentReference() == null
+        || command.paymentReference().isBlank()
+        || command.accountIdentifier() == null
+        || command.accountIdentifier().isBlank()
+        || command.amount() == null
+        || command.amount().compareTo(BigDecimal.ZERO) <= 0
+        || command.amount().stripTrailingZeros().scale() > 2) {
+      return new BillerPaymentResult(
+          BillerOutcome.REFUSED,
+          null,
+          "INVALID_INPUT",
+          "Valid payment reference, account identifier, and two-decimal amount are required.");
+    }
     BillerIntegrationProperties.AquaCo config = properties.getAquaco();
     Optional<BigDecimal> inquired =
         inquiryAmountCache.find(
@@ -112,14 +151,18 @@ public class AquaCoAdapter implements BillerAdapter {
           "Payment amount exceeds the inquired AquaCo bill.");
     }
 
-    String request =
-        soapRequest(
-            config,
-            config.getPaymentOperation(),
-            element(config, "reference", command.paymentReference())
-                + element(config, "account", command.accountIdentifier())
-                + element(config, "amount", command.amount().setScale(2).toPlainString()));
     try {
+      requireRouting(routing);
+      String request =
+          soapRequest(
+              config,
+              config.getPaymentOperation(),
+              element(config, "reference", command.paymentReference().trim())
+                  + element(config, "account", command.accountIdentifier().trim())
+                  + element(
+                      config,
+                      "amount",
+                      command.amount().setScale(2, RoundingMode.UNNECESSARY).toPlainString()));
       Document response = parse(send(routing, config, request));
       if (hasFault(response)) {
         return new BillerPaymentResult(
@@ -130,10 +173,14 @@ public class AquaCoAdapter implements BillerAdapter {
       String errorMessage = value(response, config, "error-message");
       String reference = value(response, config, "reference");
       if (codes(config.getSuccessCodes()).contains(upper(status))) {
+        inquiryAmountCache.remove(
+            command.billerCode(), command.serviceCode(), command.accountIdentifier());
         return new BillerPaymentResult(BillerOutcome.CONFIRMED, reference, null, null);
       }
       if (codes(config.getRefusedCodes()).contains(upper(status))
           || codes(config.getRefusedCodes()).contains(upper(errorCode))) {
+        inquiryAmountCache.remove(
+            command.billerCode(), command.serviceCode(), command.accountIdentifier());
         return new BillerPaymentResult(BillerOutcome.REFUSED, reference, errorCode, errorMessage);
       }
       return new BillerPaymentResult(
@@ -141,7 +188,9 @@ public class AquaCoAdapter implements BillerAdapter {
           reference,
           errorCode,
           errorMessage != null ? errorMessage : "AquaCo returned an unmapped outcome.");
-    } catch (RuntimeException ex) {
+    } catch (BillerIntegrationException ex) {
+      return new BillerPaymentResult(BillerOutcome.UNKNOWN, null, ex.getCode(), ex.getMessage());
+    } catch (RestClientException | IllegalArgumentException | IllegalStateException ex) {
       log.warn("AquaCo payment was inconclusive: {}", ex.getMessage());
       return new BillerPaymentResult(
           BillerOutcome.UNKNOWN, null, "BILLER_UNAVAILABLE", "AquaCo outcome is unknown.");
@@ -150,13 +199,19 @@ public class AquaCoAdapter implements BillerAdapter {
 
   @Override
   public BillerStatusResult queryStatus(BillerStatusCommand command, BillerRouting routing) {
+    if (command == null
+        || command.paymentReference() == null
+        || command.paymentReference().isBlank()) {
+      return BillerStatusResult.unknown("Payment reference is required for AquaCo status query.");
+    }
     BillerIntegrationProperties.AquaCo config = properties.getAquaco();
-    String request =
-        soapRequest(
-            config,
-            config.getStatusOperation(),
-            element(config, "reference", command.paymentReference()));
     try {
+      requireRouting(routing);
+      String request =
+          soapRequest(
+              config,
+              config.getStatusOperation(),
+              element(config, "reference", command.paymentReference().trim()));
       Document response = parse(send(routing, config, request));
       if (hasFault(response)) {
         return BillerStatusResult.unknown("AquaCo SOAP fault during status query.");
@@ -172,7 +227,10 @@ public class AquaCoAdapter implements BillerAdapter {
                   : BillerOutcome.UNKNOWN;
       return new BillerStatusResult(
           outcome, value(response, config, "reference"), errorCode, errorMessage, Instant.now());
-    } catch (RuntimeException ex) {
+    } catch (BillerIntegrationException ex) {
+      return new BillerStatusResult(
+          BillerOutcome.UNKNOWN, null, ex.getCode(), ex.getMessage(), Instant.now());
+    } catch (RestClientException | IllegalArgumentException | IllegalStateException ex) {
       return BillerStatusResult.unknown("AquaCo status query failed.");
     }
   }
@@ -212,11 +270,23 @@ public class AquaCoAdapter implements BillerAdapter {
         + "</soapenv:Body></soapenv:Envelope>";
   }
 
+  private static void requireRouting(BillerRouting routing) {
+    if (routing == null) {
+      throw new BillerIntegrationException(
+          "AQUACO_ROUTING_MISSING",
+          "AquaCo routing configuration is missing.",
+          HttpStatus.SERVICE_UNAVAILABLE);
+    }
+  }
+
   private static String element(
       BillerIntegrationProperties.AquaCo config, String logicalName, String value) {
     String name = config.getRequestElements().get(logicalName);
     if (name == null || name.isBlank()) {
-      throw new IllegalArgumentException("Missing AquaCo request element: " + logicalName);
+      throw new BillerIntegrationException(
+          "AQUACO_FIELD_CONFIG_MISSING",
+          "Missing AquaCo request element configuration: " + logicalName,
+          HttpStatus.SERVICE_UNAVAILABLE);
     }
     return "<aq:" + name + ">" + escapeXml(value) + "</aq:" + name + ">";
   }
@@ -266,7 +336,7 @@ public class AquaCoAdapter implements BillerAdapter {
   private static List<String> codes(String csv) {
     return java.util.Arrays.stream(csv.split(","))
         .map(String::trim)
-        .map(String::toUpperCase)
+        .map(s -> s.toUpperCase(Locale.ROOT))
         .filter(s -> !s.isEmpty())
         .toList();
   }

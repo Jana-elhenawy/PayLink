@@ -1,5 +1,6 @@
 package com.paylink.biller.integration.topupnet;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -8,19 +9,26 @@ import com.paylink.biller.contract.BillerAdapter;
 import com.paylink.biller.contract.BillerRouting;
 import com.paylink.biller.contract.BillerStatusCommand;
 import com.paylink.biller.contract.BillerStatusResult;
+import com.paylink.biller.exception.BillerIntegrationException;
 import com.paylink.biller.integration.http.ProviderHttpClient;
 import com.paylink.payment.port.BillerPort.BillerInquiryCommand;
 import com.paylink.payment.port.BillerPort.BillerInquiryResult;
 import com.paylink.payment.port.BillerPort.BillerOutcome;
 import com.paylink.payment.port.BillerPort.BillerPaymentCommand;
 import com.paylink.payment.port.BillerPort.BillerPaymentResult;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Locale;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClientException;
 
 /** TopUpNet REST/JSON submit adapter. ACCEPTED is pending, never Completed. */
 @Component
+@Profile("billers")
 public class TopUpNetAdapter implements BillerAdapter {
 
   public static final String PROVIDER_CODE = "TOPUPNET";
@@ -41,11 +49,27 @@ public class TopUpNetAdapter implements BillerAdapter {
 
   @Override
   public BillerInquiryResult inquire(BillerInquiryCommand command, BillerRouting routing) {
+    if (command == null
+        || command.accountIdentifier() == null
+        || command.accountIdentifier().isBlank()
+        || command.requestedAmount() == null
+        || command.requestedAmount().compareTo(BigDecimal.ZERO) <= 0
+        || command.requestedAmount().stripTrailingZeros().scale() > 2) {
+      return new BillerInquiryResult(
+          command != null ? command.billerCode() : null,
+          command != null ? command.serviceCode() : null,
+          command != null ? command.accountIdentifier() : null,
+          null,
+          null,
+          false,
+          "INVALID_INPUT",
+          "Account identifier and positive two-decimal amount are required.");
+    }
     return new BillerInquiryResult(
         command.billerCode(),
         command.serviceCode(),
-        command.accountIdentifier(),
-        command.requestedAmount().setScale(2),
+        command.accountIdentifier().trim(),
+        command.requestedAmount().setScale(2, RoundingMode.UNNECESSARY),
         null,
         true,
         null,
@@ -55,11 +79,26 @@ public class TopUpNetAdapter implements BillerAdapter {
   @Override
   public BillerPaymentResult submitPayment(BillerPaymentCommand command, BillerRouting routing) {
     BillerIntegrationProperties.TopUpNet config = properties.getTopupnet();
-    ObjectNode body = objectMapper.createObjectNode();
-    body.put(config.getPaymentReferenceField(), command.paymentReference());
-    body.put("accountIdentifier", command.accountIdentifier().trim());
-    body.put("amountEgp", command.amount().setScale(2).toPlainString());
+    if (command == null
+        || command.paymentReference() == null
+        || command.paymentReference().isBlank()
+        || command.accountIdentifier() == null
+        || command.accountIdentifier().isBlank()
+        || command.amount() == null
+        || command.amount().compareTo(BigDecimal.ZERO) <= 0
+        || command.amount().stripTrailingZeros().scale() > 2) {
+      return new BillerPaymentResult(
+          BillerOutcome.REFUSED,
+          null,
+          "INVALID_INPUT",
+          "Valid payment reference, account identifier, and two-decimal amount are required.");
+    }
     try {
+      requireRoutingAndFieldConfig(routing, config);
+      ObjectNode body = objectMapper.createObjectNode();
+      body.put(config.getPaymentReferenceField(), command.paymentReference().trim());
+      body.put("accountIdentifier", command.accountIdentifier().trim());
+      body.put("amountEgp", command.amount().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
       String response =
           httpClient
               .client(routing)
@@ -70,7 +109,9 @@ public class TopUpNetAdapter implements BillerAdapter {
               .retrieve()
               .body(String.class);
       return map(config, response);
-    } catch (Exception ex) {
+    } catch (BillerIntegrationException ex) {
+      return new BillerPaymentResult(BillerOutcome.UNKNOWN, null, ex.getCode(), ex.getMessage());
+    } catch (RestClientException | JsonProcessingException | IllegalArgumentException ex) {
       return new BillerPaymentResult(
           BillerOutcome.UNKNOWN, null, "BILLER_UNAVAILABLE", "TopUpNet outcome is unknown.");
     }
@@ -78,8 +119,14 @@ public class TopUpNetAdapter implements BillerAdapter {
 
   @Override
   public BillerStatusResult queryStatus(BillerStatusCommand command, BillerRouting routing) {
+    if (command == null
+        || command.paymentReference() == null
+        || command.paymentReference().isBlank()) {
+      return BillerStatusResult.unknown("Payment reference is required for TopUpNet status query.");
+    }
     BillerIntegrationProperties.TopUpNet config = properties.getTopupnet();
     try {
+      requireRoutingAndFieldConfig(routing, config);
       String response =
           httpClient
               .client(routing)
@@ -88,7 +135,9 @@ public class TopUpNetAdapter implements BillerAdapter {
                   uriBuilder ->
                       uriBuilder
                           .path(config.getStatusPath())
-                          .queryParam(config.getPaymentReferenceField(), command.paymentReference())
+                          .queryParam(
+                              config.getPaymentReferenceField(),
+                              command.paymentReference().trim())
                           .build())
               .retrieve()
               .body(String.class);
@@ -99,8 +148,27 @@ public class TopUpNetAdapter implements BillerAdapter {
           mapped.errorCode(),
           mapped.errorMessage(),
           Instant.now());
-    } catch (Exception ex) {
+    } catch (BillerIntegrationException ex) {
+      return new BillerStatusResult(
+          BillerOutcome.UNKNOWN, null, ex.getCode(), ex.getMessage(), Instant.now());
+    } catch (RestClientException | IllegalArgumentException ex) {
       return BillerStatusResult.unknown("TopUpNet status could not be determined.");
+    }
+  }
+
+  private static void requireRoutingAndFieldConfig(
+      BillerRouting routing, BillerIntegrationProperties.TopUpNet config) {
+    if (routing == null) {
+      throw new BillerIntegrationException(
+          "TOPUPNET_ROUTING_MISSING",
+          "TopUpNet routing configuration is missing.",
+          HttpStatus.SERVICE_UNAVAILABLE);
+    }
+    if (config.getPaymentReferenceField() == null || config.getPaymentReferenceField().isBlank()) {
+      throw new BillerIntegrationException(
+          "TOPUPNET_FIELD_CONFIG_MISSING",
+          "Missing TopUpNet payment-reference-field configuration.",
+          HttpStatus.SERVICE_UNAVAILABLE);
     }
   }
 
