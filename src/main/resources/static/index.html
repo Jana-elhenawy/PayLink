@@ -316,24 +316,64 @@
       const tx = await apiFetch("/api/wallets/me/transactions?page=0&size=20");
       const tbody = document.getElementById("txBody");
       if (!tx.ok) {
-        tbody.innerHTML = `<tr><td colspan="7" class="muted">Failed to load transactions (${tx.status}).</td></tr>`;
+        renderEmptyRow(tbody, `Failed to load transactions (${tx.status}).`);
         return;
       }
       const rows = tx.body?.content || [];
       if (rows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="muted">No ledger entries yet.</td></tr>`;
+        renderEmptyRow(tbody, "No ledger entries yet.");
         return;
       }
-      tbody.innerHTML = rows.map(r => `
-        <tr>
-          <td>${r.id}</td>
-          <td>${r.entryType}</td>
-          <td><span class="badge ${r.direction === "CREDIT" ? "ok" : "warn"}">${r.direction}</span></td>
-          <td>${Number(r.amount).toFixed(2)} ${r.currencyCode}</td>
-          <td>${r.paymentReference || "—"}</td>
-          <td><code>${r.operationId}</code></td>
-          <td>${r.createdAt}</td>
-        </tr>`).join("");
+      const fragment = document.createDocumentFragment();
+      for (const r of rows) {
+        const tr = document.createElement("tr");
+
+        const tdId = document.createElement("td");
+        tdId.textContent = r.id != null ? String(r.id) : "";
+        tr.appendChild(tdId);
+
+        const tdType = document.createElement("td");
+        tdType.textContent = r.entryType || "";
+        tr.appendChild(tdType);
+
+        const tdDir = document.createElement("td");
+        const badge = document.createElement("span");
+        badge.className = "badge " + (r.direction === "CREDIT" ? "ok" : "warn");
+        badge.textContent = r.direction || "";
+        tdDir.appendChild(badge);
+        tr.appendChild(tdDir);
+
+        const tdAmt = document.createElement("td");
+        tdAmt.textContent = `${Number(r.amount).toFixed(2)} ${r.currencyCode || ""}`;
+        tr.appendChild(tdAmt);
+
+        const tdRef = document.createElement("td");
+        tdRef.textContent = r.paymentReference || "—";
+        tr.appendChild(tdRef);
+
+        const tdOp = document.createElement("td");
+        const code = document.createElement("code");
+        code.textContent = r.operationId || "";
+        tdOp.appendChild(code);
+        tr.appendChild(tdOp);
+
+        const tdCreated = document.createElement("td");
+        tdCreated.textContent = r.createdAt || "";
+        tr.appendChild(tdCreated);
+
+        fragment.appendChild(tr);
+      }
+      tbody.replaceChildren(fragment);
+    }
+
+    function renderEmptyRow(tbody, message) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 7;
+      td.className = "muted";
+      td.textContent = message;
+      tr.appendChild(td);
+      tbody.replaceChildren(tr);
     }
 
     async function submitTopUp() {
@@ -367,7 +407,14 @@
       }
       const sel = document.getElementById("billerSelect");
       const list = Array.isArray(res.body) ? res.body : (res.body?.content || []);
-      sel.innerHTML = list.map(b => `<option value="${b.id || b.code}">${b.name}</option>`).join("");
+      const options = document.createDocumentFragment();
+      for (const b of list) {
+        const opt = document.createElement("option");
+        opt.value = b.id != null ? String(b.id) : (b.code != null ? String(b.code) : "");
+        opt.textContent = b.name != null ? String(b.name) : "";
+        options.appendChild(opt);
+      }
+      sel.replaceChildren(options);
       showStatus("paymentStatus", "ok", `Loaded ${list.length} active biller services.`);
     }
 
