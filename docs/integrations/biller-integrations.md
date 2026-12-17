@@ -30,6 +30,7 @@ This module owns the biller catalog, the common adapter contract, the three exte
 - Pre-flight catalog/validation errors (`BILLER_DISABLED`, `BILLER_NOT_FOUND`, `UNSUPPORTED_SERVICE`, and invalid biller/service input) are handled before provider calls: `BillerIntegrationService.submitPayment` returns definitive non-provider `REFUSED` outcomes (never `UNKNOWN`), and `BillerIntegrationService.inquire` preserves the catalog/validation error code.
 - Provider/transport/config-runtime failures (timeouts, lost responses, HTTP 5xx/connection failures, malformed/unmapped provider responses, missing adapter/provider config at call time) remain `UNKNOWN` (or accurate adapter configuration error codes) and never become definitive `REFUSED`.
 - `InquiryAmountCache` records inquired amounts for 10 minutes with `Locale.ROOT`-normalized keys to enforce AquaCo's "no payment above inquired amount" rule; entries are invalidated on definitive AquaCo `CONFIRMED`/`REFUSED` payment outcomes and retained on `UNKNOWN`.
+- `BillerIntegrationService.checkPaymentStatus(BillerStatusQuery)` overrides the payment port default and bridges it to the internal `queryStatus(BillerStatusCommand)` hook: all five query fields and all five result fields (outcome, biller transaction reference, error code, error message, `observedAt`) are mapped unchanged. A null query or a null provider result returns payment-side `BillerStatusResult.unknown(...)`; an integration exception yields a payment-side `UNKNOWN` result while preserving the internal hook's error code (`BILLER_UNAVAILABLE`). No payment-state, wallet/ledger, refund, or reconciliation side effects are added.
 
 ### Provider integrations
 
@@ -127,9 +128,9 @@ Rules:
 This branch implements biller normalization only. It does **not** implement wallet hold release, payment-state transitions, fee/commission calculation, reconciliation, or database migration execution.
 
 **Status re-query integration boundary:**
-- `BillerPort` on `origin/feature/payment-core` (`1b2c440a91fd64fa8bae77d3d642b29a40040257`) and on this branch still declares only `inquire` and `submitPayment`; it does **not** yet declare `BillerStatusQuery`, `BillerStatusResult`, or `BillerPort.checkPaymentStatus(BillerStatusQuery)`.
-- `BillerIntegrationService.queryStatus(BillerStatusCommand)` (using `BillerCatalogService.routingForStatusQuery`, so in-flight `UNKNOWN` payments remain re-queriable even after a biller/service is disabled per `DR-16`) is the internal status-query hook.
-- Mazen has introduced `BillerStatusQuery`, `BillerStatusResult`, and `BillerPort.checkPaymentStatus(BillerStatusQuery)` on `origin/feature/recovery-reconciliation` (`4cb12f9`). Implementing the `BillerPort.checkPaymentStatus` bridge on `BillerIntegrationService` is blocked until that shared contract reaches `feature/payment-core` (do not invent replacement payment DTOs or copy the recovery branch's older `BillerIntegrationService`).
+- `origin/feature/payment-core` (`955fd2a`) declares `BillerStatusQuery`, `BillerStatusResult`, and the default `BillerPort.checkPaymentStatus(BillerStatusQuery)` method; `PaymentService.inquireBill` there also preserves `BillerInquiryResult.errorCode()`. Those payment-owned files are consumed as provided and are not modified here.
+- `BillerIntegrationService.queryStatus(BillerStatusCommand)` remains the internal biller-owned hook. It uses `BillerCatalogService.routingForStatusQuery`, so in-flight `UNKNOWN` payments remain re-queriable even after a biller/service is disabled per `DR-16`; its existing catalog/transport error handling is preserved.
+- `BillerIntegrationService.checkPaymentStatus(BillerStatusQuery)` maps `paymentReference`, `billerCode`, `serviceCode`, `accountIdentifier`, and `billerTransactionReference` into `BillerStatusCommand`, delegates to `queryStatus(...)`, then maps `outcome`, `billerTransactionReference`, `errorCode`, `errorMessage`, and `observedAt` back to the payment-side record. Null query and null provider result yield payment-side `UNKNOWN`; exceptions are handled by `queryStatus(...)` as `UNKNOWN`. Only the biller-owned service/test files changed for this bridge; no shared contract, migration, or payment file was copied or edited.
 
 ---
 
@@ -240,23 +241,33 @@ The configured paths/field names are the **local mock contract**, not a claim ab
 
 ## 7. Tests and results
 
-Command used:
+Baseline (before the status bridge), on this branch against the pre-contract payment base:
 
 ```powershell
 & 'C:\Program Files\JetBrains\IntelliJ IDEA 2026.3.1\plugins\maven-plugin\lib\maven3\bin\mvn.cmd' `
   -f 'C:\Users\Youssef\IdeaProjects\PayLink\pom.xml' test
 ```
 
-Result:
+- **252 tests run, 0 failures, 0 errors, 0 skipped.** (141 payment/application tests from `origin/feature/payment-core` `1b2c440` and 111 biller-module tests.)
 
-- **252 tests run, 0 failures, 0 errors, 0 skipped.**
-- 141 payment/application tests (from merged `origin/feature/payment-core` `1b2c440`) and 111 biller-module tests.
+Combined verification (status bridge):
+
+The bridge was verified in a temporary directory outside the repository, created from `origin/feature/payment-core` (`955fd2a`) with only biller-owned source, test, and documentation files overlaid. No branch merge, rebase, cherry-pick, checkout, reset, stash, commit, or push was performed.
+
+```powershell
+& 'C:\Program Files\JetBrains\IntelliJ IDEA 2026.3.1\plugins\maven-plugin\lib\maven3\bin\mvn.cmd' `
+  -f '<temp-dir>\pom.xml' -B test '-Dtest=!PayLinkApplicationTests'
+```
+
+- **364 tests run, 0 failures, 0 errors, 0 skipped — BUILD SUCCESS.** `BillerIntegrationServiceTest` ran 20 tests (13 existing + 7 new bridge tests), all passing.
+- Unfiltered `mvn -B test` on the same combined tree runs **365 tests with 0 failures and 1 error**: `PayLinkApplicationTests` requires a Docker/Testcontainers SQL Server environment that is not available locally. That payment-core/Jana-owned class was not modified here and is unrelated to the bridge.
 
 Coverage areas:
 
 - Catalog validation, activation, exact decimal limits, routing (`routingFor` and `routingForStatusQuery`), and error codes.
 - Adapter factory selection (case-insensitive and version-aware), missing/unsupported adapters, blank provider codes, duplicate `(providerCode, apiVersion)` beans, and ambiguous multi-adapter matches.
 - `BillerPort` bridge and profile gating: `fallbackBillerPort` in default profile vs `billerIntegrationService` and callback beans in `billers` profile, confirmed passthrough, transport failure -> `UNKNOWN`, pre-flight catalog refusals (`BILLER_DISABLED`, `BILLER_NOT_FOUND`, `UNSUPPORTED_SERVICE`), missing adapter -> `UNKNOWN`, null-command safety, and status-query on disabled billers.
+- Status bridge: `CONFIRMED` / `ACCEPTED` / `REFUSED` / `UNKNOWN` passthrough with all five result fields preserved, all five query fields verified in the delegated `BillerStatusCommand`, null query, null provider result, and provider exception handling.
 - ElectroCo: signed request, optional `requestedAmount`, non-positive `requestedAmount` rejection (`INVALID_INPUT`), exact piasters conversion, confirmed/refused/not-found, HTTP 4xx structured refusal vs HTTP 5xx `UNKNOWN`, malformed JSON, timeout, missing secret/field config, unsupported amount unit, invalid local input, and v1 rejection.
 - AquaCo: inquiry/payment/status mapping, `InquiryAmountCache` case-insensitive hits and `CONFIRMED`/`REFUSED` invalidation vs `UNKNOWN` retention, overpayment refusal, invalid local inputs, missing routing/element config (`AQUACO_ROUTING_MISSING` / `AQUACO_FIELD_CONFIG_MISSING`), SOAP fault, malformed XML, DTD/XXE rejection, timeout, and mock controller inquiry compatibility.
 - TopUpNet: accepted/confirmed/refused/unmapped, missing/invalid amount/account/reference rejection (`INVALID_INPUT`), missing field config (`TOPUPNET_FIELD_CONFIG_MISSING`), status query, timeout.
@@ -277,15 +288,15 @@ Coverage areas:
 3. ElectroCo v2 status/re-query endpoint is unspecified; `queryStatus` returns `UNKNOWN`.
 4. Exact AquaCo SOAP namespace, operation names, element names, and complete refusal-code list are absent.
 5. Exact TopUpNet callback JSON field names, header name, algorithm, and event-ID contract are absent. AMB-26 requires authentication but leaves the mechanism as a design choice; HMAC-SHA256 over raw bytes was chosen and is configurable.
-6. Database alignment & migration gaps: `V2__create_biller_catalog_and_callbacks.sql` was added earlier, `pom.xml` has no Flyway/Liquibase dependency or embedded test DB (so `@DataJpaTest` repository tests are not present here), and `V2` / the biller JPA entities do not yet match Jana's schema conventions:
-   - **Primary keys / FK IDs:** `V2` and `BillerEntity` (`billerId`), `BillerServiceEntity` (`serviceId`), and `CallbackEventEntity` (`eventId`) use `UNIQUEIDENTIFIER` / `UUID` instead of Jana's `INT IDENTITY(1,1)` / `Integer` standard.
-   - **Money precision:** `V2` and `BillerServiceEntity` (`minAmount`, `maxAmount`) use `DECIMAL(19,2)` / `precision = 19, scale = 2` instead of `DECIMAL(18,2)`.
-   - **Table names & column definitions:** `V2` and the biller entities use uppercase `dbo.BILLER`, `dbo.SERVICE`, `dbo.CALLBACK_EVENT` without explicit `columnDefinition`, whereas `origin/feature/recovery-reconciliation` (`4cb12f9`) aligns to lowercase `dbo.biller`, `dbo.service`, `dbo.callback_event` and explicit `varchar(...)` / `nvarchar(...)` / `datetime2(0)` definitions.
-   - **Migration version numbering:** `V2__create_biller_catalog_and_callbacks.sql` collides with Jana's `V2__create_wallets.sql` on integrated branches (`origin/feature/recovery-reconciliation` renumbered it to `V8__create_biller_catalog_and_callbacks.sql`).
-   `V2` and entity schema types must not be modified here and must be aligned with Jana/Mazen during cross-branch integration.
+6. Database alignment & migration gaps: `V8__create_biller_catalog_and_callbacks.sql` (renumbered from `V2__` on integrated branches; this branch still carries the `V2__` filename) was added earlier, `pom.xml` has no Flyway/Liquibase dependency or embedded test DB (so `@DataJpaTest` repository tests are not present here), and the migration / biller JPA entities do not yet fully match Jana's schema conventions:
+   - **Primary keys / FK IDs:** the migration and `BillerEntity` (`billerId`), `BillerServiceEntity` (`serviceId`), and `CallbackEventEntity` (`eventId`) use `UNIQUEIDENTIFIER` / `UUID` instead of Jana's `INT IDENTITY(1,1)` / `Integer` standard.
+   - **Money precision:** the migration and `BillerServiceEntity` (`minAmount`, `maxAmount`) use `DECIMAL(19,2)` / `precision = 19, scale = 2` instead of `DECIMAL(18,2)`.
+   - **Table names & column definitions:** the migration and the biller entities use uppercase `dbo.BILLER`, `dbo.SERVICE`, `dbo.CALLBACK_EVENT` without explicit `columnDefinition`, whereas `origin/feature/payment-core` (`955fd2a`) aligns the entities to lowercase `dbo.biller`, `dbo.service`, `dbo.callback_event` and explicit `varchar(...)` / `nvarchar(...)` / `datetime2(0)` definitions.
+   - **Migration version numbering:** `V2__create_biller_catalog_and_callbacks.sql` collides with Jana's `V2__create_wallets.sql`, so integrated branches use `V8__create_biller_catalog_and_callbacks.sql` instead.
+   The migration and entity schema types must not be modified here and must be aligned with Jana/Mazen during cross-branch integration.
 7. Admin authorization and audit records required by AC-06.6/AC-06.7 are not implemented because no security/audit module exists on this branch.
 8. `BillerCallbackEvent` is published, and `CallbackStateLookup` is defined, but no payment-side consumer/implementation exists on this branch (see Section 2 for the circular-dependency constraint).
-9. `origin/feature/payment-core` (`1b2c440`) already includes synchronous `REFUSED` hold release in `PaymentService.applyBillerResult`, but `BillerPort` on `feature/payment-core` does not yet declare `BillerStatusQuery` / `BillerStatusResult` / `BillerPort.checkPaymentStatus` (which exist only on `origin/feature/recovery-reconciliation`), and `PaymentService.inquireBill` still converts all `!billFound` outcomes to `BILL_NOT_FOUND` (dropping specific biller error codes such as `BILLER_DISABLED`, `INVALID_INPUT`, `UNSUPPORTED_SERVICE`, and `BILLER_UNAVAILABLE`).
+9. `origin/feature/payment-core` (`955fd2a`) includes synchronous `REFUSED` hold release in `PaymentService.applyBillerResult`, declares `BillerStatusQuery` / `BillerStatusResult` / `BillerPort.checkPaymentStatus`, and preserves `BillerInquiryResult.errorCode()` in `PaymentService.inquireBill`. This branch implements the corresponding biller-side bridge; payment-side recovery/refund/reconciliation consumers of the status hook remain Mazen's work and are not implemented here.
 10. `InquiryAmountCache` is in-process with a 10-minute TTL. A clustered deployment should replace it with a shared store.
 11. NetCo CSV integration and settlement-file generation were not implemented; NetCo is optional and did not block required work.
 12. Docker Compose and `application.yml` were not changed.
@@ -296,14 +307,13 @@ Coverage areas:
 
 ### Mazen (payment lifecycle)
 
-- Merge or expose `BillerStatusQuery`, `BillerStatusResult`, and `BillerPort.checkPaymentStatus(BillerStatusQuery)` from `origin/feature/recovery-reconciliation` onto `feature/payment-core` so `BillerIntegrationService` can implement the `BillerPort.checkPaymentStatus` bridge cleanly.
+- The shared status contract is available on `feature/payment-core` (`955fd2a`), and `PaymentService.inquireBill` now preserves `BillerInquiryResult.errorCode()`; no further action is needed for the biller-side bridge. Payment-side recovery/refund/reconciliation consumers of `BillerPort.checkPaymentStatus` remain Mazen-owned.
 - Align cross-module callback event / state-lookup ownership (moving `BillerCallbackEvent` / `CallbackStateLookup` or using a shared/payment-owned port) and wire the payment-side listener so async callbacks trigger lifecycle/refund transitions without creating a `payment <-> biller` dependency cycle.
 - Keep `PaymentService` holding funds for `ACCEPTED` and `UNKNOWN` (never auto-refunding `UNKNOWN`), capturing only `CONFIRMED`, and releasing holds only on definitive `REFUSED`. (Synchronous `REFUSED` release is already merged from `1b2c440`; async callback/recovery handling depends on the consumer/recovery integration.)
-- Preserve `BillerInquiryResult.errorCode()` in `PaymentService.inquireBill` (e.g., `BILLER_DISABLED`, `INVALID_INPUT`, `UNSUPPORTED_SERVICE`, `BILLER_UNAVAILABLE`) instead of collapsing all `!billFound` results to `BILL_NOT_FOUND`.
 
 ### Jana (database foundation)
 
-- Review and align `V2__create_biller_catalog_and_callbacks.sql` (including `V8` numbering vs `V2__create_wallets.sql`, `INT IDENTITY(1,1)` vs `UNIQUEIDENTIFIER`/`UUID`, `DECIMAL(18,2)` vs `DECIMAL(19,2)`, lowercase table names, and JPA `columnDefinition`s) with the master schema before executing Flyway migrations.
+- Review and align `V8__create_biller_catalog_and_callbacks.sql` (renumbered from `V2__` to avoid colliding with `V2__create_wallets.sql`; `INT IDENTITY(1,1)` vs `UNIQUEIDENTIFIER`/`UUID`, `DECIMAL(18,2)` vs `DECIMAL(19,2)`, lowercase table names, and JPA `columnDefinition`s) with the master schema before executing Flyway migrations.
 - Add Flyway/Liquibase dependency/runtime and verify migrations execute cleanly on SQL Server.
 - Coordinate catalog seed data (`ELECTROCO`, `AQUACO`, `TOPUPNET`) and table naming (`SERVICE`, `BILLER`, `CALLBACK_EVENT`).
 
@@ -334,7 +344,7 @@ Main:
 - `com.paylink.biller.config.*`
 - `com.paylink.biller.exception.*`
 - `src/main/resources/application-billers.yml`
-- `src/main/resources/db/migration/V2__create_biller_catalog_and_callbacks.sql`
+- `src/main/resources/db/migration/V8__create_biller_catalog_and_callbacks.sql` (renumbered from `V2__` on integrated branches; the filename is unchanged on this branch)
 
 Tests mirror the same packages under `src/test/java/com/paylink/biller/`.
 
