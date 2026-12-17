@@ -17,6 +17,7 @@ import com.paylink.wallet.port.WalletOperationsPort;
 import com.paylink.wallet.repository.WalletHoldRepository;
 import com.paylink.wallet.repository.WalletRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -189,7 +190,7 @@ public class WalletHoldService implements WalletOperationsPort {
     BigDecimal normalizedCommission =
         commissionAmount != null
             ? LedgerService.normalizeNonNegativeAmount(commissionAmount, "commissionAmount")
-            : BigDecimal.ZERO.setScale(2);
+            : BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
 
     WalletHold hold =
         walletHoldRepository

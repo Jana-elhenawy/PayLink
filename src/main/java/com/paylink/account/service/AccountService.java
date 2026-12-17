@@ -15,6 +15,7 @@ import com.paylink.domain.wallet.Wallet;
 import com.paylink.domain.wallet.WalletKind;
 import com.paylink.wallet.repository.WalletRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.security.spec.InvalidKeySpecException;
@@ -71,7 +72,7 @@ public class AccountService {
                 now));
     Wallet wallet = walletRepository.save(Wallet.create(account, WalletKind.CUSTOMER, now));
 
-    BigDecimal zero = BigDecimal.ZERO.setScale(2);
+    BigDecimal zero = BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
     return AccountResponse.from(account, wallet.getId(), zero, zero);
   }
 
