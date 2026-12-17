@@ -70,6 +70,56 @@ public class WalletHold {
 
   protected WalletHold() {}
 
+  public static WalletHold reserve(
+      Wallet wallet,
+      Integer paymentId,
+      String paymentReference,
+      UUID holdOperationId,
+      BigDecimal amount,
+      String note,
+      LocalDateTime now) {
+    WalletHold hold = new WalletHold();
+    hold.wallet = wallet;
+    hold.paymentId = paymentId;
+    hold.paymentReference = paymentReference;
+    hold.holdOperationId = holdOperationId;
+    hold.amount = amount;
+    hold.currencyCode = "EGP";
+    hold.status = WalletHoldStatus.HELD;
+    hold.heldAt = now;
+    hold.updatedAt = now;
+    hold.note = note;
+    return hold;
+  }
+
+  public void release(UUID releaseOperationId, String note, LocalDateTime now) {
+    if (this.status != WalletHoldStatus.HELD) {
+      throw new IllegalStateException(
+          "Cannot release hold in status " + this.status + " (must be HELD)");
+    }
+    this.status = WalletHoldStatus.RELEASED;
+    this.releaseOperationId = releaseOperationId;
+    this.releasedAt = now;
+    this.updatedAt = now;
+    if (note != null && !note.isBlank()) {
+      this.note = note;
+    }
+  }
+
+  public void capture(UUID captureOperationId, String note, LocalDateTime now) {
+    if (this.status != WalletHoldStatus.HELD) {
+      throw new IllegalStateException(
+          "Cannot capture hold in status " + this.status + " (must be HELD)");
+    }
+    this.status = WalletHoldStatus.CAPTURED;
+    this.captureOperationId = captureOperationId;
+    this.capturedAt = now;
+    this.updatedAt = now;
+    if (note != null && !note.isBlank()) {
+      this.note = note;
+    }
+  }
+
   public Integer getId() {
     return id;
   }
