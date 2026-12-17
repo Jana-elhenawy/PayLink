@@ -43,6 +43,17 @@ public class BillerIntegrationService implements BillerPort {
 
   @Override
   public BillerInquiryResult inquire(BillerInquiryCommand command) {
+    if (command == null) {
+      return new BillerInquiryResult(
+          null,
+          null,
+          null,
+          null,
+          null,
+          false,
+          "INVALID_INPUT",
+          "Inquiry command must not be null.");
+    }
     BillerRouting routing;
     BillerAdapter adapter;
     try {
@@ -111,6 +122,10 @@ public class BillerIntegrationService implements BillerPort {
 
   @Override
   public BillerPaymentResult submitPayment(BillerPaymentCommand command) {
+    if (command == null) {
+      return new BillerPaymentResult(
+          BillerOutcome.REFUSED, null, "INVALID_INPUT", "Payment command must not be null.");
+    }
     BillerRouting routing;
     BillerAdapter adapter;
     try {
@@ -147,6 +162,9 @@ public class BillerIntegrationService implements BillerPort {
 
   /** Status re-query hook for Mazen's Unknown-payment orchestration. */
   public BillerStatusResult queryStatus(BillerStatusCommand command) {
+    if (command == null) {
+      return BillerStatusResult.unknown("Status query command must not be null.");
+    }
     try {
       BillerRouting routing =
           catalogService.routingFor(command.billerCode(), command.serviceCode());

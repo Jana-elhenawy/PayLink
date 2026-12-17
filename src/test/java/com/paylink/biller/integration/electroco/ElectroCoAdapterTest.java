@@ -409,4 +409,21 @@ class ElectroCoAdapterTest {
     assertTrue(adapter.supports(v2));
     assertFalse(adapter.supports(other));
   }
+
+  @Test
+  void nonPositiveRequestedAmountIsRejectedWithoutCallingProvider() {
+    var zeroInquiry =
+        adapter.inquire(
+            new BillerInquiryCommand("ELECTRO", "ELECTRICITY", "METER-1", BigDecimal.ZERO),
+            routing("http://127.0.0.1:1", Duration.ofSeconds(5)));
+    assertFalse(zeroInquiry.billFound());
+    assertEquals("INVALID_INPUT", zeroInquiry.errorCode());
+
+    var negativeInquiry =
+        adapter.inquire(
+            new BillerInquiryCommand("ELECTRO", "ELECTRICITY", "METER-1", new BigDecimal("-5.00")),
+            routing("http://127.0.0.1:1", Duration.ofSeconds(5)));
+    assertFalse(negativeInquiry.billFound());
+    assertEquals("INVALID_INPUT", negativeInquiry.errorCode());
+  }
 }

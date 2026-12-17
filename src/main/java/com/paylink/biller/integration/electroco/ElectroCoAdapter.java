@@ -92,7 +92,8 @@ public class ElectroCoAdapter implements BillerAdapter {
       body.put(field(config, "account"), account);
       body.put(field(config, "reference"), "INQ-" + account);
       if (command.requestedAmount() != null) {
-        if (!hasAtMostTwoDecimals(command.requestedAmount())) {
+        if (command.requestedAmount().compareTo(BigDecimal.ZERO) <= 0
+            || !hasAtMostTwoDecimals(command.requestedAmount())) {
           return new BillerInquiryResult(
               command.billerCode(),
               command.serviceCode(),
@@ -101,7 +102,7 @@ public class ElectroCoAdapter implements BillerAdapter {
               null,
               false,
               "INVALID_INPUT",
-              "Requested amount must have at most two decimal places.");
+              "Requested amount must be positive and have at most two decimal places.");
         }
         body.put(amountField(config), toProviderAmount(config, command.requestedAmount()));
       }

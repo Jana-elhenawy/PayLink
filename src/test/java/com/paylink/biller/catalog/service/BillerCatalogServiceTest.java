@@ -385,4 +385,24 @@ class BillerCatalogServiceTest {
     assertEquals(1, result.get(0).services().size());
     assertEquals("ACTIVE", result.get(0).services().get(0).serviceCode());
   }
+
+  @Test
+  void createServiceRejectsBlankEntriesInRequiredFields() {
+    BillerEntity biller = BillerTestFixtures.biller("ELECTRO", "ELECTROCO", true);
+    when(billerRepository.findByBillerCode("ELECTRO")).thenReturn(Optional.of(biller));
+
+    CreateServiceRequest blankField =
+        new CreateServiceRequest(
+            "ELECTRICITY",
+            "Electricity",
+            "UTILITY",
+            java.util.Arrays.asList("METER", "  "),
+            new BigDecimal("10.00"),
+            new BigDecimal("50.00"),
+            true);
+    BillerCatalogException exception =
+        assertThrows(
+            BillerCatalogException.class, () -> service.createService("ELECTRO", blankField));
+    assertEquals("INVALID_INPUT", exception.getCode());
+  }
 }

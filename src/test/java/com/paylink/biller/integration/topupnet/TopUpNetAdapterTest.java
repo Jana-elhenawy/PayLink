@@ -215,4 +215,33 @@ class TopUpNetAdapterTest {
     assertEquals(BillerOutcome.REFUSED, badPayment.status());
     assertEquals("INVALID_INPUT", badPayment.errorCode());
   }
+
+  @Test
+  void invalidInputsAndMissingConfigFailSafely() {
+    var blankAccountInquiry =
+        adapter.inquire(
+            new BillerInquiryCommand("TOPUP", "MOBILE", " ", new BigDecimal("50.00")),
+            routing("http://127.0.0.1:1", Duration.ofSeconds(5)));
+    assertFalse(blankAccountInquiry.billFound());
+    assertEquals("INVALID_INPUT", blankAccountInquiry.errorCode());
+
+    var blankAccountPayment =
+        adapter.submitPayment(
+            new BillerPaymentCommand("PAY-1", "TOPUP", "MOBILE", "", new BigDecimal("50.00")),
+            routing("http://127.0.0.1:1", Duration.ofSeconds(5)));
+    assertEquals(BillerOutcome.REFUSED, blankAccountPayment.status());
+    assertEquals("INVALID_INPUT", blankAccountPayment.errorCode());
+
+    properties.getTopupnet().setPaymentReferenceField(" ");
+    var missingConfigPayment =
+        adapter.submitPayment(payment(), routing("http://127.0.0.1:1", Duration.ofSeconds(5)));
+    assertEquals(BillerOutcome.UNKNOWN, missingConfigPayment.status());
+    assertEquals("TOPUPNET_FIELD_CONFIG_MISSING", missingConfigPayment.errorCode());
+
+    var blankRefStatus =
+        adapter.queryStatus(
+            new BillerStatusCommand(" ", "TOPUP", "MOBILE", "0100000000", "TOP-1"),
+            routing("http://127.0.0.1:1", Duration.ofSeconds(5)));
+    assertEquals(BillerOutcome.UNKNOWN, blankRefStatus.outcome());
+  }
 }

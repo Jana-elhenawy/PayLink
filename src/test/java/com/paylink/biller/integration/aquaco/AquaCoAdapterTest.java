@@ -352,4 +352,47 @@ class AquaCoAdapterTest {
       assertEquals("MOCK-AQUA-1", result.billerReference());
     }
   }
+
+  @Test
+  void invalidLocalInputsAreRejectedWithoutCallingProvider() {
+    var blankInquiry =
+        adapter.inquire(
+            new BillerInquiryCommand("AQUA", "WATER", "  ", null),
+            routing("http://127.0.0.1:1", Duration.ofSeconds(5)));
+    assertFalse(blankInquiry.billFound());
+    assertEquals("INVALID_INPUT", blankInquiry.errorCode());
+
+    var blankRefPayment =
+        adapter.submitPayment(
+            new BillerPaymentCommand("  ", "AQUA", "WATER", "METER-1", new BigDecimal("10.00")),
+            routing("http://127.0.0.1:1", Duration.ofSeconds(5)));
+    assertEquals(BillerOutcome.REFUSED, blankRefPayment.status());
+    assertEquals("INVALID_INPUT", blankRefPayment.errorCode());
+
+    var blankStatus =
+        adapter.queryStatus(
+            new BillerStatusCommand(" ", "AQUA", "WATER", "METER-1", "AQUA-1"),
+            routing("http://127.0.0.1:1", Duration.ofSeconds(5)));
+    assertEquals(BillerOutcome.UNKNOWN, blankStatus.outcome());
+  }
+
+  @Test
+  void missingElementConfigAndRoutingPreserveConfigErrorCodes() {
+    var nullRoutingResult = adapter.submitPayment(payment("10.00"), null);
+    assertEquals(BillerOutcome.UNKNOWN, nullRoutingResult.status());
+    assertEquals("AQUACO_ROUTING_MISSING", nullRoutingResult.errorCode());
+
+    properties.getAquaco()
+        .setRequestElements(new java.util.HashMap<>(properties.getAquaco().getRequestElements()));
+    properties.getAquaco().getRequestElements().remove("account");
+    var missingFieldInquiry =
+        adapter.inquire(inquiry(), routing("http://127.0.0.1:1", Duration.ofSeconds(5)));
+    assertFalse(missingFieldInquiry.billFound());
+    assertEquals("AQUACO_FIELD_CONFIG_MISSING", missingFieldInquiry.errorCode());
+
+    var missingFieldPayment =
+        adapter.submitPayment(payment("10.00"), routing("http://127.0.0.1:1", Duration.ofSeconds(5)));
+    assertEquals(BillerOutcome.UNKNOWN, missingFieldPayment.status());
+    assertEquals("AQUACO_FIELD_CONFIG_MISSING", missingFieldPayment.errorCode());
+  }
 }

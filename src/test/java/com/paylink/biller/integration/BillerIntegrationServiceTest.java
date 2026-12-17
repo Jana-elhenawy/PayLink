@@ -226,4 +226,20 @@ class BillerIntegrationServiceTest {
     assertEquals(BillerOutcome.CONFIRMED, result.outcome());
     verify(catalogService).routingForStatusQuery("ELECTRO", "ELECTRICITY");
   }
+
+  @Test
+  void nullCommandsFailSafelyWithoutCallingCatalogOrAdapters() {
+    var inquiryResult = service.inquire(null);
+    assertFalse(inquiryResult.billFound());
+    assertEquals("INVALID_INPUT", inquiryResult.errorCode());
+
+    var paymentResult = service.submitPayment(null);
+    assertEquals(BillerOutcome.REFUSED, paymentResult.status());
+    assertEquals("INVALID_INPUT", paymentResult.errorCode());
+
+    var statusResult = service.queryStatus(null);
+    assertEquals(BillerOutcome.UNKNOWN, statusResult.outcome());
+    verify(catalogService, never()).routingFor(any(), any());
+    verify(adapterFactory, never()).adapterFor(any());
+  }
 }

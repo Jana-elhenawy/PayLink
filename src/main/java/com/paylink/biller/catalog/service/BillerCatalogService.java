@@ -264,8 +264,11 @@ public class BillerCatalogService {
     if (category == null || category.isBlank()) {
       throw BillerCatalogException.invalid("Service category must not be blank");
     }
-    if (requiredFields == null || requiredFields.isEmpty()) {
-      throw BillerCatalogException.invalid("At least one required input field is needed");
+    if (requiredFields == null
+        || requiredFields.isEmpty()
+        || requiredFields.stream().anyMatch(field -> field == null || field.isBlank())) {
+      throw BillerCatalogException.invalid(
+          "At least one non-blank required input field is needed");
     }
     if (minAmount == null || maxAmount == null) {
       throw BillerCatalogException.invalid("Minimum and maximum amounts are required");
