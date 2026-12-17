@@ -12,8 +12,18 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: none
+      ddl-auto: validate
     show-sql: false
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
 
 management:
   endpoints:
@@ -27,3 +37,14 @@ management:
 
 server:
   port: 8080
+
+paylink:
+  notifications:
+    max-retries: 3
+    retry-interval: PT1M
+    poll-interval-ms: 5000
+    scheduling-enabled: true
+    sms:
+      fail-always: false
+    push:
+      fail-always: false

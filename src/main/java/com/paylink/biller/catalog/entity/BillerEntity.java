@@ -14,7 +14,7 @@ import java.util.UUID;
 
 /** Catalog entry for one biller provider. Owned by the Biller Catalog module. */
 @Entity
-@Table(name = "BILLER")
+@Table(name = "biller")
 public class BillerEntity {
 
   @Id
@@ -24,7 +24,7 @@ public class BillerEntity {
   @Column(name = "biller_code", nullable = false, length = 50, unique = true)
   private String billerCode;
 
-  @Column(name = "biller_name", nullable = false, length = 100)
+  @Column(name = "biller_name", nullable = false, length = 100, columnDefinition = "nvarchar(100)")
   private String billerName;
 
   @Column(name = "biller_type", nullable = false, length = 50)
@@ -36,10 +36,10 @@ public class BillerEntity {
   @Column(name = "active", nullable = false)
   private boolean active;
 
-  @Column(name = "created_at", nullable = false)
+  @Column(name = "created_at", nullable = false, columnDefinition = "datetime2(0)")
   private Instant createdAt;
 
-  @Column(name = "updated_at", nullable = false)
+  @Column(name = "updated_at", nullable = false, columnDefinition = "datetime2(0)")
   private Instant updatedAt;
 
   @OneToMany(

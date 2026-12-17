@@ -41,7 +41,11 @@ public class PaymentStateTransition {
   @Column(name = "reason", length = 255, updatable = false)
   private String reason;
 
-  @Column(name = "transitioned_at", nullable = false, updatable = false)
+  @Column(
+      name = "transitioned_at",
+      nullable = false,
+      updatable = false,
+      columnDefinition = "datetime2")
   private Instant transitionedAt;
 
   protected PaymentStateTransition() {}

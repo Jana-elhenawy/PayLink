@@ -262,7 +262,7 @@ Coverage areas:
 3. ElectroCo v2 status/re-query endpoint is unspecified; `queryStatus` returns `UNKNOWN`.
 4. Exact AquaCo SOAP namespace, operation names, element names, and complete refusal-code list are absent.
 5. Exact TopUpNet callback JSON field names, header name, algorithm, and event-ID contract are absent. AMB-26 requires authentication but leaves the mechanism as a design choice; HMAC-SHA256 over raw bytes was chosen and is configurable.
-6. `V2__create_biller_catalog_and_callbacks.sql` was added, but the project has no Flyway/Liquibase dependency. Migration execution still depends on Jana's database foundation.
+6. `V8__create_biller_catalog_and_callbacks.sql` was added, but the project has no Flyway/Liquibase dependency. Migration execution still depends on Jana's database foundation.
 7. Admin authorization and audit records required by AC-06.6/AC-06.7 are not implemented because no security/audit module exists.
 8. `BillerCallbackEvent` is published, but no payment-side listener exists yet. Mazen must consume it.
 9. `InquiryAmountCache` is in-process with a 10-minute TTL. A clustered deployment should replace it with a shared store.
@@ -282,7 +282,7 @@ Coverage areas:
 
 ### Jana (database foundation)
 
-- Add Flyway/Liquibase dependency/runtime and verify `V2__create_biller_catalog_and_callbacks.sql` executes on SQL Server.
+- Add Flyway/Liquibase dependency/runtime and verify `V8__create_biller_catalog_and_callbacks.sql` executes on SQL Server.
 - Coordinate catalog seed data and any future shared-entity changes.
 - Confirm the `SERVICE` table name does not conflict with the physical ERD naming in the final merged design.
 
@@ -313,7 +313,7 @@ Main:
 - `com.paylink.biller.config.*`
 - `com.paylink.biller.exception.*`
 - `src/main/resources/application-billers.yml`
-- `src/main/resources/db/migration/V2__create_biller_catalog_and_callbacks.sql`
+- `src/main/resources/db/migration/V8__create_biller_catalog_and_callbacks.sql`
 
 Tests mirror the same packages under `src/test/java/com/paylink/biller/`.
 

@@ -13,7 +13,7 @@ import java.util.UUID;
 
 /** One service offered by a biller, with the information required by the payment flow. */
 @Entity
-@Table(name = "SERVICE")
+@Table(name = "service")
 public class BillerServiceEntity {
 
   @Id
@@ -27,13 +27,17 @@ public class BillerServiceEntity {
   @Column(name = "service_code", nullable = false, length = 50)
   private String serviceCode;
 
-  @Column(name = "service_name", nullable = false, length = 100)
+  @Column(name = "service_name", nullable = false, length = 100, columnDefinition = "nvarchar(100)")
   private String serviceName;
 
   @Column(name = "service_category", nullable = false, length = 50)
   private String serviceCategory;
 
-  @Column(name = "required_fields", nullable = false, length = 255)
+  @Column(
+      name = "required_fields",
+      nullable = false,
+      length = 255,
+      columnDefinition = "nvarchar(255)")
   private String requiredFields;
 
   @Column(name = "min_amount", nullable = false, precision = 19, scale = 2)
@@ -48,10 +52,10 @@ public class BillerServiceEntity {
   @Column(name = "inquiry_supported", nullable = false)
   private boolean inquirySupported;
 
-  @Column(name = "created_at", nullable = false)
+  @Column(name = "created_at", nullable = false, columnDefinition = "datetime2(0)")
   private Instant createdAt;
 
-  @Column(name = "updated_at", nullable = false)
+  @Column(name = "updated_at", nullable = false, columnDefinition = "datetime2(0)")
   private Instant updatedAt;
 
   public UUID getServiceId() {
