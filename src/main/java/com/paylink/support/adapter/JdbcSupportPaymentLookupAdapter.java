@@ -14,14 +14,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.stereotype.Component;
 
 /**
  * JDBC-backed {@link SupportPaymentLookupPort} reading directly from {@code dbo.payments} and
@@ -31,8 +29,6 @@ import org.springframework.stereotype.Component;
  * inclusive ({@code created_at <= to}). {@code terminalId} is {@code null} because {@code
  * dbo.payments} has no {@code terminal_id} column.
  */
-@Component
-@ConditionalOnBean(NamedParameterJdbcTemplate.class)
 public class JdbcSupportPaymentLookupAdapter implements SupportPaymentLookupPort {
 
   private static final Map<String, String> SORT_COLUMN_WHITELIST =
@@ -190,8 +186,7 @@ public class JdbcSupportPaymentLookupAdapter implements SupportPaymentLookupPort
     for (Sort.Order order : pageable.getSort()) {
       String column = SORT_COLUMN_WHITELIST.get(order.getProperty());
       if (column == null) {
-        throw new InvalidSupportQueryException(
-            "Unsupported sort property: " + order.getProperty());
+        throw new InvalidSupportQueryException("Unsupported sort property: " + order.getProperty());
       }
       if ("id".equals(column)) {
         includesId = true;

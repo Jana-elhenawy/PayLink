@@ -7,6 +7,6 @@ import org.springframework.http.HttpStatus;
 public class InvalidSupportQueryException extends PayLinkException {
 
   public InvalidSupportQueryException(String message) {
-    super(HttpStatus.BAD_REQUEST, "INVALID_INPUT", message);
+    super("INVALID_INPUT", message, HttpStatus.BAD_REQUEST);
   }
 }

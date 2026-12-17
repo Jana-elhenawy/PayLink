@@ -3,17 +3,13 @@ package com.paylink.notification.adapter;
 import com.paylink.notification.port.PaymentNotificationContextPort;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.stereotype.Component;
 
 /**
  * JDBC-backed {@link PaymentNotificationContextPort} reading customer and fee breakdown directly
  * from {@code dbo.payments} without coupling to payment-module JPA entities.
  */
-@Component
-@ConditionalOnBean(NamedParameterJdbcTemplate.class)
 public class JdbcPaymentNotificationContextAdapter implements PaymentNotificationContextPort {
 
   private final NamedParameterJdbcTemplate jdbcTemplate;

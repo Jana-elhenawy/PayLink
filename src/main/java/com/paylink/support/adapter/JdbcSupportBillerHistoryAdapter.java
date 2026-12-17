@@ -10,10 +10,8 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.stereotype.Component;
 
 /**
  * JDBC-backed {@link SupportBillerHistoryPort} reading callback events from {@code
@@ -23,8 +21,6 @@ import org.springframework.stereotype.Component;
  * <p>Never throws 404 when a payment is absent; existence is enforced by {@link
  * com.paylink.support.port.SupportPaymentLookupPort}.
  */
-@Component
-@ConditionalOnBean(NamedParameterJdbcTemplate.class)
 public class JdbcSupportBillerHistoryAdapter implements SupportBillerHistoryPort {
 
   private final NamedParameterJdbcTemplate jdbcTemplate;
@@ -102,8 +98,7 @@ public class JdbcSupportBillerHistoryAdapter implements SupportBillerHistoryPort
     if (!hasBillerOutcome) {
       return List.of();
     }
-    String responseCode =
-        row.billerErrorCode() != null ? row.billerErrorCode() : row.reasonCode();
+    String responseCode = row.billerErrorCode() != null ? row.billerErrorCode() : row.reasonCode();
     return List.of(
         new SupportBillerResponseDto(
             row.billerCode(), responseCode, row.status(), row.reasonMessage(), row.updatedAt()));
@@ -131,8 +126,7 @@ public class JdbcSupportBillerHistoryAdapter implements SupportBillerHistoryPort
       detail.append(row.reasonMessage());
     }
     return List.of(
-        new SupportRetryAttemptDto(
-            row.retryCount(), row.status(), detail.toString(), attemptedAt));
+        new SupportRetryAttemptDto(row.retryCount(), row.status(), detail.toString(), attemptedAt));
   }
 
   private static PaymentBillerRow mapPaymentBillerRow(ResultSet rs) throws SQLException {
