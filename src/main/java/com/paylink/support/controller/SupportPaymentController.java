@@ -66,6 +66,7 @@ public class SupportPaymentController {
     if (size != null && (size < 1 || size > 100)) {
       throw new InvalidSupportQueryException("size must be between 1 and 100");
     }
+
     return ResponseEntity.ok(
         supportPaymentService.searchPayments(status, userId, from, to, pageable));
   }
