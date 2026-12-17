@@ -82,6 +82,100 @@ public class LedgerEntry {
 
   protected LedgerEntry() {}
 
+  public static LedgerEntry forWallet(
+      Wallet wallet,
+      Integer paymentId,
+      UUID operationId,
+      Integer auditRecordId,
+      LedgerEntryType entryType,
+      LedgerDirection direction,
+      BigDecimal amount,
+      String paymentReference,
+      String referenceType,
+      String referenceId,
+      String note,
+      LocalDateTime now) {
+    return build(
+        wallet,
+        null,
+        paymentId,
+        operationId,
+        auditRecordId,
+        entryType,
+        direction,
+        amount,
+        paymentReference,
+        referenceType,
+        referenceId,
+        note,
+        now);
+  }
+
+  public static LedgerEntry forSystemAccount(
+      SystemAccount systemAccount,
+      Integer paymentId,
+      UUID operationId,
+      Integer auditRecordId,
+      LedgerEntryType entryType,
+      LedgerDirection direction,
+      BigDecimal amount,
+      String paymentReference,
+      String referenceType,
+      String referenceId,
+      String note,
+      LocalDateTime now) {
+    return build(
+        null,
+        systemAccount,
+        paymentId,
+        operationId,
+        auditRecordId,
+        entryType,
+        direction,
+        amount,
+        paymentReference,
+        referenceType,
+        referenceId,
+        note,
+        now);
+  }
+
+  private static LedgerEntry build(
+      Wallet wallet,
+      SystemAccount systemAccount,
+      Integer paymentId,
+      UUID operationId,
+      Integer auditRecordId,
+      LedgerEntryType entryType,
+      LedgerDirection direction,
+      BigDecimal amount,
+      String paymentReference,
+      String referenceType,
+      String referenceId,
+      String note,
+      LocalDateTime now) {
+    if ((wallet == null) == (systemAccount == null)) {
+      throw new IllegalArgumentException(
+          "LedgerEntry must target exactly one owner: wallet OR systemAccount");
+    }
+    LedgerEntry entry = new LedgerEntry();
+    entry.wallet = wallet;
+    entry.systemAccount = systemAccount;
+    entry.paymentId = paymentId;
+    entry.operationId = operationId;
+    entry.auditRecordId = auditRecordId;
+    entry.entryType = entryType;
+    entry.direction = direction;
+    entry.amount = amount;
+    entry.currencyCode = "EGP";
+    entry.paymentReference = paymentReference;
+    entry.referenceType = referenceType;
+    entry.referenceId = referenceId;
+    entry.note = note;
+    entry.createdAt = now;
+    return entry;
+  }
+
   @PrePersist
   void onPersist() {
     // Insertion is allowed; created_at is DB-defaulted but we keep the entity side explicit.

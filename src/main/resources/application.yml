@@ -38,6 +38,12 @@ management:
 server:
   port: 8080
 
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: true
+
 paylink:
   recovery:
     # Unknown-payment status re-check cadence (attempts themselves use the 1/5/15 minute schedule).

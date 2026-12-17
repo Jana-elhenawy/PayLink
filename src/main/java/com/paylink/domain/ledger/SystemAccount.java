@@ -44,6 +44,19 @@ public class SystemAccount {
 
   protected SystemAccount() {}
 
+  public static SystemAccount create(
+      String accountCode, String accountName, SystemAccountType accountType, LocalDateTime now) {
+    SystemAccount account = new SystemAccount();
+    account.accountCode = accountCode;
+    account.accountName = accountName;
+    account.accountType = accountType;
+    account.currencyCode = "EGP";
+    account.status = SystemAccountStatus.ACTIVE;
+    account.createdAt = now;
+    account.updatedAt = now;
+    return account;
+  }
+
   public Integer getId() {
     return id;
   }

@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PayLink — Digital Wallet &amp; Bill Payment</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --border: #dfe4ea;
+      --text: #1e293b;
+      --muted: #64748b;
+      --primary: #0f4c81;
+      --primary-hover: #0a3860;
+      --ok-bg: #dcfce7;
+      --ok-fg: #166534;
+      --warn-bg: #fef3c7;
+      --warn-fg: #92400e;
+      --err-bg: #fee2e2;
+      --err-fg: #991b1b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 1.25rem; }
+    header nav a {
+      color: #e2e8f0;
+      text-decoration: none;
+      margin-left: 16px;
+      font-size: 0.9rem;
+    }
+    header nav a:hover { color: #fff; text-decoration: underline; }
+    main {
+      max-width: 1120px;
+      margin: 24px auto;
+      padding: 0 16px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+      gap: 18px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+    .card.wide { grid-column: 1 / -1; }
+    h2 { margin: 0 0 12px; font-size: 1.05rem; color: var(--primary); }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-top: 8px; }
+    input, select {
+      width: 100%;
+      padding: 8px 10px;
+      margin-top: 4px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.92rem;
+    }
+    button {
+      margin-top: 12px;
+      padding: 9px 14px;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+    button:hover { background: var(--primary-hover); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    button.secondary { background: #475569; }
+    .balances {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 10px;
+    }
+    .metric {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+    }
+    .metric .label { font-size: 0.8rem; color: var(--muted); }
+    .metric .value { font-size: 1.35rem; font-weight: 700; margin-top: 2px; }
+    .status {
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 6px;
+      font-size: 0.86rem;
+      display: none;
+      white-space: pre-wrap;
+    }
+    .status.ok { display: block; background: var(--ok-bg); color: var(--ok-fg); }
+    .status.warn { display: block; background: var(--warn-bg); color: var(--warn-fg); }
+    .status.err { display: block; background: var(--err-bg); color: var(--err-fg); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+      margin-top: 10px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 600; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+    }
+    .badge.ok { background: var(--ok-bg); color: var(--ok-fg); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .badge.err { background: var(--err-bg); color: var(--err-fg); }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>PayLink — Minimal Wallet &amp; Bill Payment Client</h1>
+    <nav>
+      <a href="/swagger-ui/index.html" target="_blank">Swagger UI</a>
+      <a href="/v3/api-docs" target="_blank">OpenAPI JSON</a>
+      <a href="/actuator/health" target="_blank">Health</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- 1. Caller Session & Registration -->
+    <section class="card">
+      <h2>1. Caller Session &amp; Registration</h2>
+      <label for="callerIdInput">Active Caller ID (<code>X-Caller-Id</code> header)</label>
+      <input id="callerIdInput" type="number" min="1" placeholder="e.g. 1" />
+      <button type="button" onclick="loadWalletAndHistory()">Load Wallet &amp; History</button>
+
+      <hr style="margin: 16px 0; border: 0; border-top: 1px solid var(--border);" />
+      <h2 style="font-size: 0.95rem;">Register New Customer (<code>POST /api/accounts/register</code>)</h2>
+      <label for="regName">Full Name</label>
+      <input id="regName" type="text" placeholder="Ali Hassan" />
+      <label for="regMobile">Egyptian Mobile (010/011/012/015 + 8 digits)</label>
+      <input id="regMobile" type="text" placeholder="01012345678" />
+      <label for="regPassword">Password (min 8 chars)</label>
+      <input id="regPassword" type="password" placeholder="SecretPass123" />
+      <button type="button" onclick="registerCustomer()">Register Customer</button>
+      <div id="regStatus" class="status"></div>
+    </section>
+
+    <!-- 2. Wallet Balance -->
+    <section class="card">
+      <h2>2. Wallet Balance (Ledger-Derived)</h2>
+      <div class="muted">Fetched live from <code>GET /api/wallets/me</code></div>
+      <div class="balances">
+        <div class="metric">
+          <div class="label">Available Balance</div>
+          <div class="value" id="availVal">—</div>
+        </div>
+        <div class="metric">
+          <div class="label">Held Balance</div>
+          <div class="value" id="heldVal">—</div>
+        </div>
+      </div>
+      <div class="muted" style="margin-top: 8px;">Wallet ID: <span id="walletIdVal">—</span> | Currency: <span id="currVal">—</span></div>
+      <div id="walletStatus" class="status"></div>
+    </section>
+
+    <!-- 3. Wallet Top-up -->
+    <section class="card">
+      <h2>3. Wallet Top-up</h2>
+      <label for="topUpMethod">Method</label>
+      <select id="topUpMethod" onchange="toggleTopUpFields()">
+        <option value="CARD">Simulated Card (POST /api/wallets/me/top-ups/card)</option>
+        <option value="AGENT_CASH">Agent Cash (POST /api/agent/top-ups/cash)</option>
+      </select>
+      <label for="topUpAmount">Amount (EGP)</label>
+      <input id="topUpAmount" type="number" step="0.01" min="0.01" placeholder="500.00" />
+      <div id="cardFields">
+        <label for="cardToken">Simulated Card Token (<code>tok_ok</code> or <code>tok_decline</code>)</label>
+        <input id="cardToken" type="text" value="tok_ok" />
+      </div>
+      <div id="agentCashFields" style="display: none;">
+        <label for="cashCustomerId">Customer User ID</label>
+        <input id="cashCustomerId" type="number" min="1" placeholder="e.g. 1" />
+      </div>
+      <label for="topUpIdemKey">Idempotency Key</label>
+      <input id="topUpIdemKey" type="text" placeholder="Auto-generated if blank" />
+      <button type="button" onclick="submitTopUp()">Submit Top-up</button>
+      <div id="topUpStatus" class="status"></div>
+    </section>
+
+    <!-- 4. Bill Inquiry & Payment (Cross-Module Integration) -->
+    <section class="card">
+      <h2>4. Bill Inquiry &amp; Payment</h2>
+      <div class="muted">
+        Integrates with Biller Catalog (Amgad) and Payment Processing (Mazen).
+        <code>Unknown</code> payments are never auto-refunded and are shown separately from <code>Failed</code>.
+      </div>
+      <label for="billerSelect">Biller Service</label>
+      <select id="billerSelect">
+        <option value="">Load billers from /api/billers...</option>
+      </select>
+      <button type="button" class="secondary" onclick="loadBillers()">Load Active Billers</button>
+
+      <label for="billAccount">Meter / Account / Phone Number</label>
+      <input id="billAccount" type="text" placeholder="e.g. 123456" />
+      <label for="billAmount">Amount (for non-inquiry services, EGP)</label>
+      <input id="billAmount" type="number" step="0.01" min="0.01" placeholder="Optional" />
+      <button type="button" onclick="runInquiry()">1. Bill Inquiry</button>
+      <button type="button" onclick="submitPayment()">2. Pay Bill</button>
+      <div id="paymentStatus" class="status"></div>
+    </section>
+
+    <!-- 5. Wallet Ledger History -->
+    <section class="card wide">
+      <h2>5. Wallet Ledger History (Newest First)</h2>
+      <div class="muted">Fetched live from <code>GET /api/wallets/me/transactions</code></div>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Type</th>
+            <th>Direction</th>
+            <th>Amount</th>
+            <th>Payment Ref</th>
+            <th>Operation ID</th>
+            <th>Created At (UTC)</th>
+          </tr>
+        </thead>
+        <tbody id="txBody">
+          <tr><td colspan="7" class="muted">Enter a Caller ID and click "Load Wallet &amp; History".</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    function callerId() {
+      return document.getElementById("callerIdInput").value.trim();
+    }
+
+    function showStatus(id, kind, text) {
+      const el = document.getElementById(id);
+      el.className = "status " + kind;
+      el.textContent = text;
+    }
+
+    function toggleTopUpFields() {
+      const m = document.getElementById("topUpMethod").value;
+      document.getElementById("cardFields").style.display = m === "CARD" ? "block" : "none";
+      document.getElementById("agentCashFields").style.display = m === "AGENT_CASH" ? "block" : "none";
+    }
+
+    async function apiFetch(url, options = {}) {
+      const headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
+      const cid = callerId();
+      if (cid) headers["X-Caller-Id"] = cid;
+      const resp = await fetch(url, Object.assign({}, options, { headers }));
+      const text = await resp.text();
+      let body = null;
+      try { body = text ? JSON.parse(text) : null; } catch (_) { body = text; }
+      return { ok: resp.ok, status: resp.status, body };
+    }
+
+    async function registerCustomer() {
+      const payload = {
+        fullName: document.getElementById("regName").value,
+        mobileNumber: document.getElementById("regMobile").value,
+        password: document.getElementById("regPassword").value
+      };
+      const res = await apiFetch("/api/accounts/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        document.getElementById("callerIdInput").value = res.body.userId;
+        showStatus("regStatus", "ok", `Registered userId=${res.body.userId}, walletId=${res.body.walletId}, tier=${res.body.verificationLevel}`);
+        await loadWalletAndHistory();
+      } else {
+        showStatus("regStatus", "err", `${res.body?.code || res.status}: ${res.body?.message || "Registration failed"}`);
+      }
+    }
+
+    async function loadWalletAndHistory() {
+      const bal = await apiFetch("/api/wallets/me");
+      if (!bal.ok) {
+        showStatus("walletStatus", "err", `${bal.body?.code || bal.status}: ${bal.body?.message || "Unable to load wallet"}`);
+        return;
+      }
+      document.getElementById("availVal").textContent = `${Number(bal.body.availableBalance).toFixed(2)} ${bal.body.currencyCode}`;
+      document.getElementById("heldVal").textContent = `${Number(bal.body.heldBalance).toFixed(2)} ${bal.body.currencyCode}`;
+      document.getElementById("walletIdVal").textContent = bal.body.walletId;
+      document.getElementById("currVal").textContent = bal.body.currencyCode;
+      showStatus("walletStatus", "ok", "Balances refreshed from ledger.");
+
+      const tx = await apiFetch("/api/wallets/me/transactions?page=0&size=20");
+      const tbody = document.getElementById("txBody");
+      if (!tx.ok) {
+        renderEmptyRow(tbody, `Failed to load transactions (${tx.status}).`);
+        return;
+      }
+      const rows = tx.body?.content || [];
+      if (rows.length === 0) {
+        renderEmptyRow(tbody, "No ledger entries yet.");
+        return;
+      }
+      const fragment = document.createDocumentFragment();
+      for (const r of rows) {
+        const tr = document.createElement("tr");
+
+        const tdId = document.createElement("td");
+        tdId.textContent = r.id != null ? String(r.id) : "";
+        tr.appendChild(tdId);
+
+        const tdType = document.createElement("td");
+        tdType.textContent = r.entryType || "";
+        tr.appendChild(tdType);
+
+        const tdDir = document.createElement("td");
+        const badge = document.createElement("span");
+        badge.className = "badge " + (r.direction === "CREDIT" ? "ok" : "warn");
+        badge.textContent = r.direction || "";
+        tdDir.appendChild(badge);
+        tr.appendChild(tdDir);
+
+        const tdAmt = document.createElement("td");
+        tdAmt.textContent = `${Number(r.amount).toFixed(2)} ${r.currencyCode || ""}`;
+        tr.appendChild(tdAmt);
+
+        const tdRef = document.createElement("td");
+        tdRef.textContent = r.paymentReference || "—";
+        tr.appendChild(tdRef);
+
+        const tdOp = document.createElement("td");
+        const code = document.createElement("code");
+        code.textContent = r.operationId || "";
+        tdOp.appendChild(code);
+        tr.appendChild(tdOp);
+
+        const tdCreated = document.createElement("td");
+        tdCreated.textContent = r.createdAt || "";
+        tr.appendChild(tdCreated);
+
+        fragment.appendChild(tr);
+      }
+      tbody.replaceChildren(fragment);
+    }
+
+    function renderEmptyRow(tbody, message) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 7;
+      td.className = "muted";
+      td.textContent = message;
+      tr.appendChild(td);
+      tbody.replaceChildren(tr);
+    }
+
+    async function submitTopUp() {
+      const method = document.getElementById("topUpMethod").value;
+      const amount = Number(document.getElementById("topUpAmount").value);
+      const idemKey = document.getElementById("topUpIdemKey").value.trim() || ("ui-" + crypto.randomUUID());
+      let url = "/api/wallets/me/top-ups/card";
+      let payload = { amount, cardToken: document.getElementById("cardToken").value };
+      if (method === "AGENT_CASH") {
+        url = "/api/agent/top-ups/cash";
+        payload = { customerUserId: Number(document.getElementById("cashCustomerId").value), amount };
+      }
+      const res = await apiFetch(url, {
+        method: "POST",
+        headers: { "Idempotency-Key": idemKey },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        showStatus("topUpStatus", "ok", `Top-up ${res.body.status} (operationId=${res.body.operationId}). New available: ${Number(res.body.availableBalance).toFixed(2)} EGP`);
+        await loadWalletAndHistory();
+      } else {
+        showStatus("topUpStatus", "err", `${res.body?.code || res.status}: ${res.body?.message || "Top-up failed"}`);
+      }
+    }
+
+    async function loadBillers() {
+      const res = await apiFetch("/api/billers");
+      if (!res.ok) {
+        showStatus("paymentStatus", "warn", `Biller Catalog endpoint (/api/billers) returned ${res.status} (${res.body?.code || "NOT_AVAILABLE"}). Pending Amgad/Mazen module merge.`);
+        return;
+      }
+      const sel = document.getElementById("billerSelect");
+      const list = Array.isArray(res.body) ? res.body : (res.body?.content || []);
+      const options = document.createDocumentFragment();
+      for (const b of list) {
+        const opt = document.createElement("option");
+        opt.value = b.id != null ? String(b.id) : (b.code != null ? String(b.code) : "");
+        opt.textContent = b.name != null ? String(b.name) : "";
+        options.appendChild(opt);
+      }
+      sel.replaceChildren(options);
+      showStatus("paymentStatus", "ok", `Loaded ${list.length} active biller services.`);
+    }
+
+    async function runInquiry() {
+      const serviceId = document.getElementById("billerSelect").value;
+      const accountNumber = document.getElementById("billAccount").value.trim();
+      const res = await apiFetch("/api/payments/inquiry", {
+        method: "POST",
+        body: JSON.stringify({ serviceId, accountNumber })
+      });
+      if (!res.ok) {
+        showStatus("paymentStatus", "warn", `Bill Inquiry (/api/payments/inquiry) returned ${res.status} (${res.body?.code || "NOT_AVAILABLE"}). Pending Mazen/Amgad integration.`);
+        return;
+      }
+      showStatus("paymentStatus", "ok", `Amount: ${res.body.amount} | Fee: ${res.body.fee} | Total: ${res.body.total}`);
+    }
+
+    async function submitPayment() {
+      const serviceId = document.getElementById("billerSelect").value;
+      const accountNumber = document.getElementById("billAccount").value.trim();
+      const amount = document.getElementById("billAmount").value;
+      const res = await apiFetch("/api/payments", {
+        method: "POST",
+        headers: { "Idempotency-Key": "pay-" + crypto.randomUUID() },
+        body: JSON.stringify({ serviceId, accountNumber, amount: amount ? Number(amount) : null })
+      });
+      if (!res.ok) {
+        showStatus("paymentStatus", "warn", `Payment endpoint (/api/payments) returned ${res.status} (${res.body?.code || "NOT_AVAILABLE"}). Pending Mazen's Payment Processing module.`);
+        return;
+      }
+      const st = res.body.status;
+      if (st === "UNKNOWN" || st === "Unknown") {
+        showStatus("paymentStatus", "warn", `Payment status: UNKNOWN (being processed). Funds remain HELD and will not be auto-refunded. Ref: ${res.body.paymentReference}`);
+      } else if (st === "FAILED" || st === "Failed" || st === "REJECTED" || st === "Rejected") {
+        showStatus("paymentStatus", "err", `Payment ${st}: ${res.body.reason || "Declined"}. Ref: ${res.body.paymentReference}`);
+      } else {
+        showStatus("paymentStatus", "ok", `Payment ${st}. Ref: ${res.body.paymentReference}`);
+      }
+      await loadWalletAndHistory();
+    }
+  </script>
+</body>
+</html>

@@ -13,6 +13,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /** Translates domain and validation exceptions into consistent API error responses. */
 @RestControllerAdvice
@@ -67,6 +68,17 @@ public class GlobalExceptionHandler {
             "METHOD_NOT_ALLOWED",
             "HTTP method " + ex.getMethod() + " is not supported for this endpoint");
     return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).body(body);
+  }
+
+  @ExceptionHandler(NoResourceFoundException.class)
+  public ResponseEntity<ApiErrorResponse> handleNotFound(NoResourceFoundException ex) {
+    ApiErrorResponse body =
+        new ApiErrorResponse(
+            Instant.now(),
+            HttpStatus.NOT_FOUND.value(),
+            "RESOURCE_NOT_FOUND",
+            "The requested resource was not found");
+    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
   }
 
   @ExceptionHandler(Exception.class)
