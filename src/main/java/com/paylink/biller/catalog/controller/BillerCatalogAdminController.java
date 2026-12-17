@@ -7,6 +7,14 @@ import com.paylink.biller.catalog.dto.CreateServiceRequest;
 import com.paylink.biller.catalog.dto.UpdateBillerRequest;
 import com.paylink.biller.catalog.dto.UpdateServiceRequest;
 import com.paylink.biller.catalog.service.BillerCatalogService;
+import com.paylink.common.exception.ApiErrorResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/v1/admin/billers")
+@Tag(name = "Biller Catalog Administration", description = "Create and update billers and services. These routes currently have no role authorization annotation.")
 public class BillerCatalogAdminController {
 
   private final BillerCatalogService catalogService;
@@ -33,29 +42,37 @@ public class BillerCatalogAdminController {
     this.catalogService = catalogService;
   }
 
+  @Operation(summary = "Create biller", description = "Creates a biller from the validated request body. Returns the created catalog representation.")
+  @ApiResponses({@ApiResponse(responseCode = "201", description = "Biller created"), @ApiResponse(responseCode = "400", description = "Request validation or processing error", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))})
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public BillerCatalogResponse createBiller(@Valid @RequestBody CreateBillerRequest request) {
     return catalogService.createBiller(request);
   }
 
+  @Operation(summary = "Update biller", description = "Updates the biller identified by billerCode.")
+  @ApiResponses({@ApiResponse(responseCode = "200", description = "Biller updated"), @ApiResponse(responseCode = "400", description = "Request validation or processing error", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))})
   @PutMapping("/{billerCode}")
   public BillerCatalogResponse updateBiller(
-      @PathVariable String billerCode, @Valid @RequestBody UpdateBillerRequest request) {
+      @Parameter(description = "Biller code", required = true) @PathVariable String billerCode, @Valid @RequestBody UpdateBillerRequest request) {
     return catalogService.updateBiller(billerCode, request);
   }
 
+  @Operation(summary = "Create biller service", description = "Creates a service under the biller identified by billerCode.")
+  @ApiResponses({@ApiResponse(responseCode = "201", description = "Service created"), @ApiResponse(responseCode = "400", description = "Request validation or processing error", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))})
   @PostMapping("/{billerCode}/services")
   @ResponseStatus(HttpStatus.CREATED)
   public BillerServiceCatalogResponse createService(
-      @PathVariable String billerCode, @Valid @RequestBody CreateServiceRequest request) {
+      @Parameter(description = "Biller code", required = true) @PathVariable String billerCode, @Valid @RequestBody CreateServiceRequest request) {
     return catalogService.createService(billerCode, request);
   }
 
+  @Operation(summary = "Update biller service", description = "Updates the service identified by billerCode and serviceCode.")
+  @ApiResponses({@ApiResponse(responseCode = "200", description = "Service updated"), @ApiResponse(responseCode = "400", description = "Request validation or processing error", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))})
   @PutMapping("/{billerCode}/services/{serviceCode}")
   public BillerServiceCatalogResponse updateService(
-      @PathVariable String billerCode,
-      @PathVariable String serviceCode,
+      @Parameter(description = "Biller code", required = true) @PathVariable String billerCode,
+      @Parameter(description = "Service code", required = true) @PathVariable String serviceCode,
       @Valid @RequestBody UpdateServiceRequest request) {
     return catalogService.updateService(billerCode, serviceCode, request);
   }
