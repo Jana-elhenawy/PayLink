@@ -61,7 +61,12 @@ public class BillerIntegrationService implements BillerPort {
       routing = catalogService.routingFor(command.billerCode(), command.serviceCode());
       adapter = adapterFactory.adapterFor(routing);
     } catch (BillerCatalogException ex) {
-      log.warn("Biller inquiry rejected before provider call: {}", ex.getMessage());
+      log.warn(
+          "Biller inquiry preflight rejected (billerCode={}, serviceCode={}): {}",
+          command.billerCode(),
+          command.serviceCode(),
+          ex.getMessage(),
+          ex);
       return new BillerInquiryResult(
           command.billerCode(),
           command.serviceCode(),
@@ -72,7 +77,12 @@ public class BillerIntegrationService implements BillerPort {
           ex.getCode(),
           ex.getMessage());
     } catch (RuntimeException ex) {
-      log.warn("Biller inquiry rejected before provider call: {}", ex.getMessage());
+      log.warn(
+          "Biller inquiry preflight failed before provider call (billerCode={}, serviceCode={}): {}",
+          command.billerCode(),
+          command.serviceCode(),
+          ex.getMessage(),
+          ex);
       return new BillerInquiryResult(
           command.billerCode(),
           command.serviceCode(),
@@ -133,13 +143,23 @@ public class BillerIntegrationService implements BillerPort {
       routing = catalogService.routingFor(command.billerCode(), command.serviceCode());
       adapter = adapterFactory.adapterFor(routing);
     } catch (BillerCatalogException ex) {
-      log.warn("Payment rejected before provider call: {}", ex.getMessage());
+      log.warn(
+          "Biller payment preflight rejected (billerCode={}, serviceCode={}): {}",
+          command.billerCode(),
+          command.serviceCode(),
+          ex.getMessage(),
+          ex);
       // Pre-flight catalog/validation errors (including BILLER_DISABLED, unknown biller/service,
       // unsupported service) are definitive non-provider rejections. They must not be mapped to
       // provider UNKNOWN outcomes or retried as ambiguous provider failures.
       return new BillerPaymentResult(BillerOutcome.REFUSED, null, ex.getCode(), ex.getMessage());
     } catch (RuntimeException ex) {
-      log.warn("Payment rejected before provider call: {}", ex.getMessage());
+      log.warn(
+          "Biller payment preflight failed before provider call (billerCode={}, serviceCode={}): {}",
+          command.billerCode(),
+          command.serviceCode(),
+          ex.getMessage(),
+          ex);
       return new BillerPaymentResult(
           BillerOutcome.UNKNOWN, null, "BILLER_UNAVAILABLE", "Biller service is unavailable.");
     }

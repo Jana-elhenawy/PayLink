@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -38,7 +39,7 @@ public class TopUpNetCallbackService {
   private final CallbackEventRepository repository;
   private final CallbackEventWriter writer;
   private final ApplicationEventPublisher eventPublisher;
-  private final Optional<CallbackStateLookup> stateLookup;
+  private final ObjectProvider<CallbackStateLookup> stateLookup;
   private final ObjectMapper objectMapper = new ObjectMapper();
 
   public TopUpNetCallbackService(
@@ -46,7 +47,7 @@ public class TopUpNetCallbackService {
       CallbackEventRepository repository,
       CallbackEventWriter writer,
       ApplicationEventPublisher eventPublisher,
-      Optional<CallbackStateLookup> stateLookup) {
+      ObjectProvider<CallbackStateLookup> stateLookup) {
     this.properties = properties;
     this.repository = repository;
     this.writer = writer;
@@ -119,9 +120,10 @@ public class TopUpNetCallbackService {
           true);
     }
 
-    if (stateLookup.isPresent()) {
+    CallbackStateLookup lookup = stateLookup.getIfAvailable();
+    if (lookup != null) {
       Optional<CallbackStateLookup.CallbackPaymentState> current =
-          stateLookup.get().findByReference(paymentReference);
+          lookup.findByReference(paymentReference);
       if (current.isEmpty()) {
         return recordAndReturn(
             eventKey,
