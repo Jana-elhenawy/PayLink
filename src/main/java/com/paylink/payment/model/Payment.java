@@ -104,13 +104,13 @@ public class Payment {
   @Column(name = "reason_message", length = 255)
   private String reasonMessage;
 
-  @Column(name = "unknown_since")
+  @Column(name = "unknown_since", columnDefinition = "datetime2")
   private Instant unknownSince;
 
-  @Column(name = "created_at", nullable = false, updatable = false)
+  @Column(name = "created_at", nullable = false, updatable = false, columnDefinition = "datetime2")
   private Instant createdAt;
 
-  @Column(name = "updated_at", nullable = false)
+  @Column(name = "updated_at", nullable = false, columnDefinition = "datetime2")
   private Instant updatedAt;
 
   @Version

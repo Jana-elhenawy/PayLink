@@ -113,11 +113,15 @@ public class PaymentService {
           HttpStatus.SERVICE_UNAVAILABLE);
     }
     if (!inquiryResult.billFound()) {
+      String errorCode =
+          inquiryResult.errorCode() != null && !inquiryResult.errorCode().isBlank()
+              ? inquiryResult.errorCode().trim()
+              : "BILLER_UNAVAILABLE";
       String message =
           inquiryResult.errorMessage() != null
               ? inquiryResult.errorMessage()
-              : "No bill found for the supplied account identifier.";
-      throw new BillInquiryException("BILL_NOT_FOUND", message, HttpStatus.NOT_FOUND);
+              : "Biller could not complete the bill inquiry.";
+      throw new BillInquiryException(errorCode, message, mapInquiryErrorStatus(errorCode));
     }
 
     BigDecimal billAmount = normalizeScale(inquiryResult.billAmount(), "billAmount");
@@ -361,6 +365,14 @@ public class PaymentService {
       throw new IdempotencyKeyReusedException(idempotencyKey);
     }
     return toPaymentResponse(existing);
+  }
+
+  private static HttpStatus mapInquiryErrorStatus(String errorCode) {
+    return switch (errorCode) {
+      case "BILL_NOT_FOUND", "NOT_FOUND" -> HttpStatus.NOT_FOUND;
+      case "BILLER_UNAVAILABLE", "AQUACO_SOAP_FAULT" -> HttpStatus.SERVICE_UNAVAILABLE;
+      default -> HttpStatus.BAD_REQUEST;
+    };
   }
 
   private static BigDecimal normalizeScale(BigDecimal value, String fieldName) {

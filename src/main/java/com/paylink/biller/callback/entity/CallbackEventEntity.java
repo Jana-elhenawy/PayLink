@@ -9,7 +9,7 @@ import java.util.UUID;
 
 /** Idempotency record for one provider callback. Raw callback payloads are never stored. */
 @Entity
-@Table(name = "CALLBACK_EVENT")
+@Table(name = "callback_event")
 public class CallbackEventEntity {
 
   @Id
@@ -43,10 +43,10 @@ public class CallbackEventEntity {
   @Column(name = "conflict_flag", nullable = false)
   private boolean conflictFlag;
 
-  @Column(name = "received_at", nullable = false)
+  @Column(name = "received_at", nullable = false, columnDefinition = "datetime2(0)")
   private Instant receivedAt;
 
-  @Column(name = "processed_at", nullable = false)
+  @Column(name = "processed_at", nullable = false, columnDefinition = "datetime2(0)")
   private Instant processedAt;
 
   public UUID getEventId() {

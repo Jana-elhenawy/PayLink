@@ -22,22 +22,27 @@ public class Promotion {
   @Column(name = "biller_code", nullable = false, length = 50, updatable = false)
   private String billerCode;
 
-  @Column(name = "promotion_name", nullable = false, length = 100, updatable = false)
+  @Column(
+      name = "promotion_name",
+      nullable = false,
+      length = 100,
+      updatable = false,
+      columnDefinition = "nvarchar(100)")
   private String promotionName;
 
-  @Column(name = "start_time", nullable = false, updatable = false)
+  @Column(name = "start_time", nullable = false, updatable = false, columnDefinition = "datetime2")
   private Instant startTime;
 
-  @Column(name = "end_time", nullable = false, updatable = false)
+  @Column(name = "end_time", nullable = false, updatable = false, columnDefinition = "datetime2")
   private Instant endTime;
 
   @Column(name = "active", nullable = false)
   private boolean active;
 
-  @Column(name = "created_at", nullable = false, updatable = false)
+  @Column(name = "created_at", nullable = false, updatable = false, columnDefinition = "datetime2")
   private Instant createdAt;
 
-  @Column(name = "updated_at", nullable = false)
+  @Column(name = "updated_at", nullable = false, columnDefinition = "datetime2")
   private Instant updatedAt;
 
   protected Promotion() {}

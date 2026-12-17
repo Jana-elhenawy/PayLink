@@ -14,6 +14,18 @@ public interface BillerPort {
 
   BillerPaymentResult submitPayment(BillerPaymentCommand command);
 
+  /**
+   * Re-queries the biller for a payment whose original outcome was inconclusive.
+   *
+   * <p>The default implementation reports {@code UNKNOWN} so existing Biller integration
+   * implementations and test doubles from Parts 1 and 2 remain source-compatible. Real adapters can
+   * override it once provider-specific status endpoints are wired.
+   */
+  default BillerStatusResult checkPaymentStatus(BillerStatusQuery query) {
+    return BillerStatusResult.unknown(
+        "Biller status inquiry is not supported by this integration.");
+  }
+
   record BillerInquiryCommand(
       String billerCode,
       String serviceCode,

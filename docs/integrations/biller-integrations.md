@@ -288,11 +288,11 @@ Coverage areas:
 3. ElectroCo v2 status/re-query endpoint is unspecified; `queryStatus` returns `UNKNOWN`.
 4. Exact AquaCo SOAP namespace, operation names, element names, and complete refusal-code list are absent.
 5. Exact TopUpNet callback JSON field names, header name, algorithm, and event-ID contract are absent. AMB-26 requires authentication but leaves the mechanism as a design choice; HMAC-SHA256 over raw bytes was chosen and is configurable.
-6. Database alignment & migration gaps: `V8__create_biller_catalog_and_callbacks.sql` (renumbered from `V2__` on integrated branches; this branch still carries the `V2__` filename) was added earlier, `pom.xml` has no Flyway/Liquibase dependency or embedded test DB (so `@DataJpaTest` repository tests are not present here), and the migration / biller JPA entities do not yet fully match Jana's schema conventions:
+6. Database alignment & migration gaps: `V8__create_biller_catalog_and_callbacks.sql` (renumbered from `V2__` to avoid colliding with `V2__create_wallets.sql`) was added earlier, `pom.xml` has no Flyway/Liquibase dependency or embedded test DB (so `@DataJpaTest` repository tests are not present here), and the migration / biller JPA entities do not yet fully match Jana's schema conventions:
    - **Primary keys / FK IDs:** the migration and `BillerEntity` (`billerId`), `BillerServiceEntity` (`serviceId`), and `CallbackEventEntity` (`eventId`) use `UNIQUEIDENTIFIER` / `UUID` instead of Jana's `INT IDENTITY(1,1)` / `Integer` standard.
    - **Money precision:** the migration and `BillerServiceEntity` (`minAmount`, `maxAmount`) use `DECIMAL(19,2)` / `precision = 19, scale = 2` instead of `DECIMAL(18,2)`.
-   - **Table names & column definitions:** the migration and the biller entities use uppercase `dbo.BILLER`, `dbo.SERVICE`, `dbo.CALLBACK_EVENT` without explicit `columnDefinition`, whereas `origin/feature/payment-core` (`955fd2a`) aligns the entities to lowercase `dbo.biller`, `dbo.service`, `dbo.callback_event` and explicit `varchar(...)` / `nvarchar(...)` / `datetime2(0)` definitions.
-   - **Migration version numbering:** `V2__create_biller_catalog_and_callbacks.sql` collides with Jana's `V2__create_wallets.sql`, so integrated branches use `V8__create_biller_catalog_and_callbacks.sql` instead.
+   - **Table names & column definitions:** the migration and the biller entities use uppercase `dbo.BILLER`, `dbo.SERVICE`, `dbo.CALLBACK_EVENT` without explicit `columnDefinition`, whereas payment-core aligns the entities to lowercase `dbo.biller`, `dbo.service`, `dbo.callback_event` and explicit `varchar(...)` / `nvarchar(...)` / `datetime2(0)` definitions.
+   - **Migration version numbering:** `V2__create_biller_catalog_and_callbacks.sql` collides with Jana's `V2__create_wallets.sql`, so the integrated branch uses `V8__create_biller_catalog_and_callbacks.sql` instead.
    The migration and entity schema types must not be modified here and must be aligned with Jana/Mazen during cross-branch integration.
 7. Admin authorization and audit records required by AC-06.6/AC-06.7 are not implemented because no security/audit module exists on this branch.
 8. `BillerCallbackEvent` is published, and `CallbackStateLookup` is defined, but no payment-side consumer/implementation exists on this branch (see Section 2 for the circular-dependency constraint).
@@ -315,7 +315,7 @@ Coverage areas:
 
 - Review and align `V8__create_biller_catalog_and_callbacks.sql` (renumbered from `V2__` to avoid colliding with `V2__create_wallets.sql`; `INT IDENTITY(1,1)` vs `UNIQUEIDENTIFIER`/`UUID`, `DECIMAL(18,2)` vs `DECIMAL(19,2)`, lowercase table names, and JPA `columnDefinition`s) with the master schema before executing Flyway migrations.
 - Add Flyway/Liquibase dependency/runtime and verify migrations execute cleanly on SQL Server.
-- Coordinate catalog seed data (`ELECTROCO`, `AQUACO`, `TOPUPNET`) and table naming (`SERVICE`, `BILLER`, `CALLBACK_EVENT`).
+- Coordinate catalog seed data (`ELECTROCO`, `AQUACO`, `TOPUPNET`) and table naming (`SERVICE`, `BILLER`, `CALLBACK_EVENT`), and confirm the `SERVICE` table name does not conflict with the physical ERD naming in the final merged design.
 
 ### Shrouk (admin, audit, notifications)
 
@@ -344,7 +344,7 @@ Main:
 - `com.paylink.biller.config.*`
 - `com.paylink.biller.exception.*`
 - `src/main/resources/application-billers.yml`
-- `src/main/resources/db/migration/V8__create_biller_catalog_and_callbacks.sql` (renumbered from `V2__` on integrated branches; the filename is unchanged on this branch)
+- `src/main/resources/db/migration/V8__create_biller_catalog_and_callbacks.sql` (renumbered from `V2__` to avoid colliding with `V2__create_wallets.sql`)
 
 Tests mirror the same packages under `src/test/java/com/paylink/biller/`.
 

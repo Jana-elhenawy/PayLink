@@ -39,7 +39,7 @@ public class AgentCommission {
   @Column(name = "commission_amount", nullable = false, precision = 18, scale = 2)
   private BigDecimal commissionAmount;
 
-  @Column(name = "created_at", nullable = false, updatable = false)
+  @Column(name = "created_at", nullable = false, updatable = false, columnDefinition = "datetime2")
   private Instant createdAt;
 
   protected AgentCommission() {}
