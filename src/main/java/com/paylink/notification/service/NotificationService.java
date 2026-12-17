@@ -24,6 +24,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -71,6 +72,7 @@ public class NotificationService {
    * DataIntegrityViolationException} from concurrent/duplicate events) or a provider failure on one
    * channel never affects the other channel or the caller.
    */
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
   public List<NotificationResponse> send(SendNotificationRequest request) {
     validateSendRequest(request);
     String body = renderBody(request);
