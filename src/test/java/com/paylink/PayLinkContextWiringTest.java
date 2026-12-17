@@ -170,5 +170,35 @@ class PayLinkContextWiringTest {
     AdminAccountRepository adminAccountRepository() {
       return mock(AdminAccountRepository.class);
     }
+
+    @Bean
+    com.paylink.account.repository.UserAccountRepository userAccountRepository() {
+      return mock(com.paylink.account.repository.UserAccountRepository.class);
+    }
+
+    @Bean
+    com.paylink.wallet.repository.WalletRepository walletRepository() {
+      return mock(com.paylink.wallet.repository.WalletRepository.class);
+    }
+
+    @Bean
+    com.paylink.wallet.repository.WalletHoldRepository walletHoldRepository() {
+      return mock(com.paylink.wallet.repository.WalletHoldRepository.class);
+    }
+
+    @Bean
+    com.paylink.ledger.repository.LedgerEntryRepository ledgerEntryRepository() {
+      return mock(com.paylink.ledger.repository.LedgerEntryRepository.class);
+    }
+
+    @Bean
+    com.paylink.ledger.repository.SystemAccountRepository systemAccountRepository() {
+      return mock(com.paylink.ledger.repository.SystemAccountRepository.class);
+    }
+
+    @Bean
+    com.paylink.topup.repository.WalletTopUpRepository walletTopUpRepository() {
+      return mock(com.paylink.topup.repository.WalletTopUpRepository.class);
+    }
   }
 }
