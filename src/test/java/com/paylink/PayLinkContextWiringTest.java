@@ -25,11 +25,11 @@ import com.paylink.notification.config.NotificationConfig;
 import com.paylink.notification.controller.SupportNotificationController;
 import com.paylink.notification.listener.NotificationEventListener;
 import com.paylink.notification.port.PaymentNotificationContextPort;
-import com.paylink.notification.provider.UnavailablePaymentNotificationContextAdapter;
 import com.paylink.notification.repository.NotificationAttemptRepository;
 import com.paylink.notification.repository.NotificationRepository;
 import com.paylink.notification.service.NotificationRetryScheduler;
 import com.paylink.notification.service.NotificationService;
+import com.paylink.payment.notification.PaymentNotificationContextAdapter;
 import com.paylink.support.config.SupportConfig;
 import com.paylink.support.controller.SupportPaymentController;
 import com.paylink.support.port.SupportBillerHistoryPort;
@@ -77,7 +77,7 @@ class PayLinkContextWiringTest {
     assertNotNull(context.getBean(NotificationRetryScheduler.class));
     assertNotNull(context.getBean(NotificationEventListener.class));
     assertInstanceOf(
-        UnavailablePaymentNotificationContextAdapter.class,
+        PaymentNotificationContextAdapter.class,
         context.getBean(PaymentNotificationContextPort.class));
 
     assertNotNull(context.getBean(SupportPaymentController.class));
@@ -199,6 +199,58 @@ class PayLinkContextWiringTest {
     @Bean
     com.paylink.topup.repository.WalletTopUpRepository walletTopUpRepository() {
       return mock(com.paylink.topup.repository.WalletTopUpRepository.class);
+    }
+
+    @Bean
+    com.paylink.biller.callback.repository.CallbackEventRepository callbackEventRepository() {
+      return mock(com.paylink.biller.callback.repository.CallbackEventRepository.class);
+    }
+
+    @Bean
+    com.paylink.biller.catalog.repository.BillerRepository billerRepository() {
+      return mock(com.paylink.biller.catalog.repository.BillerRepository.class);
+    }
+
+    @Bean
+    com.paylink.biller.catalog.repository.BillerServiceRepository billerServiceRepository() {
+      return mock(com.paylink.biller.catalog.repository.BillerServiceRepository.class);
+    }
+
+    @Bean
+    com.paylink.payment.commission.repository.AgentCommissionRepository
+        agentCommissionRepository() {
+      return mock(com.paylink.payment.commission.repository.AgentCommissionRepository.class);
+    }
+
+    @Bean
+    com.paylink.payment.fraud.repository.VelocityBlockRepository velocityBlockRepository() {
+      return mock(com.paylink.payment.fraud.repository.VelocityBlockRepository.class);
+    }
+
+    @Bean
+    com.paylink.payment.promotion.repository.PromotionRepository promotionRepository() {
+      return mock(com.paylink.payment.promotion.repository.PromotionRepository.class);
+    }
+
+    @Bean
+    com.paylink.payment.refund.repository.RefundRecordRepository refundRecordRepository() {
+      return mock(com.paylink.payment.refund.repository.RefundRecordRepository.class);
+    }
+
+    @Bean
+    com.paylink.payment.repository.PaymentRepository paymentRepository() {
+      return mock(com.paylink.payment.repository.PaymentRepository.class);
+    }
+
+    @Bean
+    com.paylink.payment.usage.repository.DailyUsageRepository dailyUsageRepository() {
+      return mock(com.paylink.payment.usage.repository.DailyUsageRepository.class);
+    }
+
+    @Bean
+    com.paylink.reconciliation.repository.ReconciliationRunRepository
+        reconciliationRunRepository() {
+      return mock(com.paylink.reconciliation.repository.ReconciliationRunRepository.class);
     }
   }
 }

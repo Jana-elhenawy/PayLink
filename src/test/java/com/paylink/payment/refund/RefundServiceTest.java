@@ -107,8 +107,24 @@ class RefundServiceTest {
     assertThat(response.status()).isEqualTo(PaymentStatus.REFUNDED);
     assertThat(failed.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
     verify(walletPort, never()).releaseHold(any());
-    verify(dailyUsageService).recordReleased(1, new BigDecimal("120.00"));
+    verify(dailyUsageService, never()).recordReleased(any(), any());
     verify(eventPublisher).publishEvent(any(PaymentRefundedEvent.class));
+  }
+
+  @Test
+  @DisplayName(
+      "refundFailedPayment does not release daily usage again when the hold was already released")
+  void shouldNotReleaseDailyUsageAgainWhenHoldAlreadyReleasedDuringRefundFailedPayment() {
+    Payment failed = failedPayment(707, "PAY-REF-707");
+    failed.markHoldReleased();
+
+    RefundResponse response =
+        refundService.refundFailedPayment(failed, "Refund after synchronous refusal");
+
+    assertThat(response.status()).isEqualTo(PaymentStatus.REFUNDED);
+    assertThat(failed.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+    verify(walletPort, never()).releaseHold(any());
+    verify(dailyUsageService, never()).recordReleased(any(), any());
   }
 
   @Test
