@@ -18,7 +18,9 @@ import com.paylink.topup.dto.CardTopUpRequest;
 import com.paylink.topup.dto.TopUpResponse;
 import com.paylink.topup.service.TopUpService;
 import com.paylink.wallet.dto.WalletBalanceResponse;
+import com.paylink.wallet.exception.IdempotencyException;
 import com.paylink.wallet.exception.InsufficientFundsException;
+import com.paylink.wallet.exception.InvalidHoldStateException;
 import com.paylink.wallet.port.WalletOperationsPort;
 import com.paylink.wallet.repository.WalletRepository;
 import java.math.BigDecimal;
@@ -27,6 +29,7 @@ import java.sql.DriverManager;
 import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -44,9 +47,9 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * SQL Server Testcontainers integration test for HC-4 concurrency, ledger immutability
- * (TR_ledger_entries_immutable), agent cash top-up atomicity, and audit/ledger consistency (AC-25.5
- * to AC-25.9).
+ * SQL Server Testcontainers integration test for HC-4 concurrency, idempotent WalletOperationsPort
+ * retries, ledger immutability (TR_ledger_entries_immutable), agent cash top-up atomicity, and
+ * audit/ledger consistency (AC-25.5 to AC-25.9).
  */
 @SpringBootTest
 @Testcontainers(disabledWithoutDocker = true)
@@ -120,7 +123,8 @@ class WalletConcurrencyIntegrationTest {
         WalletBalanceResponse balances = walletOperationsPort.getBalancesByUserId(account.userId());
         assertTrue(balances.availableBalance().compareTo(BigDecimal.ZERO) >= 0);
 
-        walletOperationsPort.releaseHold(a ? refA : refB, "Reset for next HC-4 run");
+        walletOperationsPort.releaseHold(
+            UUID.randomUUID(), a ? refA : refB, "Reset for next HC-4 run");
       }
     } finally {
       pool.shutdownNow();
@@ -139,6 +143,61 @@ class WalletConcurrencyIntegrationTest {
             "SELECT COUNT(*) FROM dbo.ledger_entries l LEFT JOIN dbo.audit_logs a ON l.audit_record_id = a.audit_log_id WHERE a.audit_log_id IS NULL",
             Integer.class);
     assertEquals(0, orphanCount);
+  }
+
+  @Test
+  void walletOperationsSupportIdempotentRetriesAndEnforceHoldStateRules() {
+    AccountResponse customer =
+        accountService.registerCustomer(
+            new RegisterRequest("Idem Cust", "01066661234", "StrongPass123"));
+    topUpService.topUpByCard(
+        new CurrentUser(customer.userId(), AccountRole.CUSTOMER),
+        new CardTopUpRequest(new BigDecimal("1000.00"), "tok_ok", null),
+        "idem-cust-topup");
+
+    UUID holdOp = UUID.randomUUID();
+    assertEquals(
+        holdOp,
+        walletOperationsPort.reserveHold(
+            holdOp, customer.userId(), 700, "PAY-IDEM-1", new BigDecimal("252.50"), "Hold"));
+    // Retry with identical operationId and parameters -> no duplicate hold or ledger entry.
+    assertEquals(
+        holdOp,
+        walletOperationsPort.reserveHold(
+            holdOp, customer.userId(), 700, "PAY-IDEM-1", new BigDecimal("252.50"), "Retry"));
+
+    assertEquals(
+        1,
+        jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM dbo.wallet_holds WHERE payment_reference = 'PAY-IDEM-1'",
+            Integer.class));
+
+    // Reusing operationId with different amount must be rejected.
+    assertThrows(
+        IdempotencyException.class,
+        () ->
+            walletOperationsPort.reserveHold(
+                holdOp,
+                customer.userId(),
+                700,
+                "PAY-IDEM-1",
+                new BigDecimal("300.00"),
+                "Mismatch"));
+
+    UUID releaseOp = UUID.randomUUID();
+    assertEquals(
+        releaseOp, walletOperationsPort.releaseHold(releaseOp, "PAY-IDEM-1", "Definitive failure"));
+    assertEquals(
+        releaseOp, walletOperationsPort.releaseHold(releaseOp, "PAY-IDEM-1", "Retry release"));
+    // Different operationId cannot release an already RELEASED hold.
+    assertThrows(
+        InvalidHoldStateException.class,
+        () -> walletOperationsPort.releaseHold(UUID.randomUUID(), "PAY-IDEM-1", "Second release"));
+
+    WalletBalanceResponse afterRelease =
+        walletOperationsPort.getBalancesByUserId(customer.userId());
+    assertEquals(new BigDecimal("1000.00"), afterRelease.availableBalance());
+    assertEquals(new BigDecimal("0.00"), afterRelease.heldBalance());
   }
 
   @Test
@@ -169,14 +228,27 @@ class WalletConcurrencyIntegrationTest {
         walletOperationsPort.getBalancesByUserId(agent.getId()).availableBalance());
 
     walletOperationsPort.reserveHold(
-        customer.userId(), 500, "PAY-500", new BigDecimal("352.50"), "Bill");
+        UUID.randomUUID(), customer.userId(), 500, "PAY-500", new BigDecimal("352.50"), "Bill");
+    UUID captureOp = UUID.randomUUID();
     walletOperationsPort.captureHold(
+        captureOp,
         "PAY-500",
         new BigDecimal("350.00"),
         new BigDecimal("2.50"),
         agent.getId(),
         new BigDecimal("1.00"),
         "Completed");
+    // Retry capture with same operationId -> idempotent.
+    assertEquals(
+        captureOp,
+        walletOperationsPort.captureHold(
+            captureOp,
+            "PAY-500",
+            new BigDecimal("350.00"),
+            new BigDecimal("2.50"),
+            agent.getId(),
+            new BigDecimal("1.00"),
+            "Completed retry"));
 
     WalletBalanceResponse custBal = walletOperationsPort.getBalancesByUserId(customer.userId());
     assertEquals(new BigDecimal("147.50"), custBal.availableBalance());
@@ -197,7 +269,8 @@ class WalletConcurrencyIntegrationTest {
     ready.countDown();
     start.await();
     try {
-      walletOperationsPort.reserveHold(userId, null, ref, new BigDecimal("352.50"), "HC-4");
+      walletOperationsPort.reserveHold(
+          UUID.randomUUID(), userId, null, ref, new BigDecimal("352.50"), "HC-4");
       return true;
     } catch (InsufficientFundsException ex) {
       return false;
