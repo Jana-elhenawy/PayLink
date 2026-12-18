@@ -134,6 +134,36 @@ class EndToEndPaymentIntegrationTest {
             TopUpResponse.class);
     assertEquals(HttpStatus.CREATED, topUpResp.getStatusCode());
 
+    // 1b. List active billers (GET /api/v1/billers) and run bill inquiry (POST
+    // /api/v1/payments/inquiries)
+    ResponseEntity<List> billersResp =
+        restTemplate.exchange(
+            "/api/v1/billers",
+            HttpMethod.GET,
+            new HttpEntity<>(headers(customer.userId(), null)),
+            List.class);
+    assertEquals(HttpStatus.OK, billersResp.getStatusCode());
+    assertNotNull(billersResp.getBody());
+    assertEquals(2, billersResp.getBody().size());
+
+    ResponseEntity<Map> inquiryResp =
+        restTemplate.exchange(
+            "/api/v1/payments/inquiries",
+            HttpMethod.POST,
+            new HttpEntity<>(
+                Map.of(
+                    "billerCode", "ELECTROCO",
+                    "serviceCode", "ELECTRICITY",
+                    "accountIdentifier", "MTR-E2E-1"),
+                headers(customer.userId(), null)),
+            Map.class);
+    assertEquals(HttpStatus.OK, inquiryResp.getStatusCode());
+    assertNotNull(inquiryResp.getBody());
+    assertEquals("ELECTROCO", inquiryResp.getBody().get("billerCode"));
+    assertEquals("350.0", String.valueOf(inquiryResp.getBody().get("billAmount")));
+    assertEquals("2.5", String.valueOf(inquiryResp.getBody().get("fee")));
+    assertEquals("352.5", String.valueOf(inquiryResp.getBody().get("totalAmount")));
+
     // 2. Successful ElectroCo payment (100.00 EGP + 2.50 fee = 102.50 total)
     ResponseEntity<PaymentResponse> payOk =
         restTemplate.exchange(
