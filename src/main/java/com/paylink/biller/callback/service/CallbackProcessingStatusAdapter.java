@@ -4,6 +4,7 @@ import com.paylink.biller.callback.entity.CallbackEventEntity;
 import com.paylink.biller.callback.repository.CallbackEventRepository;
 import com.paylink.payment.port.CallbackProcessingStatus;
 import com.paylink.payment.port.CallbackProcessingStatusPort;
+import java.time.Instant;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,6 +54,7 @@ public class CallbackProcessingStatusAdapter implements CallbackProcessingStatus
       String reasonCode,
       boolean conflict) {
     event.setProcessingStatus(status.name());
+    event.setProcessedAt(Instant.now());
     if (reasonCode != null && !reasonCode.isBlank()) {
       event.setReasonCode(reasonCode);
     }
