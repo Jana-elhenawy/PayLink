@@ -104,7 +104,9 @@ public class JdbcSupportPaymentLookupAdapter implements SupportPaymentLookupPort
   @Override
   public Page<SupportPaymentSummaryDto> search(
       String status, Integer userId, Instant from, Instant to, Pageable pageable) {
+
     Pageable effectivePageable = pageable != null ? pageable : Pageable.unpaged();
+
     StringBuilder whereClause = new StringBuilder(" WHERE 1 = 1");
     MapSqlParameterSource params = new MapSqlParameterSource();
 

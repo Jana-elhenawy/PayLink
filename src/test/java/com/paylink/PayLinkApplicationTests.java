@@ -5,8 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.paylink.admin.adapter.JdbcVelocityBlockClearAdapter;
 import com.paylink.admin.port.VelocityBlockClearPort;
-import com.paylink.notification.adapter.JdbcPaymentNotificationContextAdapter;
 import com.paylink.notification.port.PaymentNotificationContextPort;
+import com.paylink.payment.notification.PaymentNotificationContextAdapter;
 import com.paylink.support.adapter.JdbcSupportBillerHistoryAdapter;
 import com.paylink.support.adapter.JdbcSupportPaymentLookupAdapter;
 import com.paylink.support.port.SupportBillerHistoryPort;
@@ -24,7 +24,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 @SpringBootTest
-@Testcontainers
+@Testcontainers(disabledWithoutDocker = true)
 class PayLinkApplicationTests {
 
   @Container
@@ -71,7 +71,7 @@ class PayLinkApplicationTests {
     assertTrue(true);
     assertInstanceOf(JdbcSupportPaymentLookupAdapter.class, supportPaymentLookupPort);
     assertInstanceOf(JdbcSupportBillerHistoryAdapter.class, supportBillerHistoryPort);
-    assertInstanceOf(JdbcPaymentNotificationContextAdapter.class, paymentNotificationContextPort);
+    assertInstanceOf(PaymentNotificationContextAdapter.class, paymentNotificationContextPort);
     assertInstanceOf(JdbcVelocityBlockClearAdapter.class, velocityBlockClearPort);
   }
 }

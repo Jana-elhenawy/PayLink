@@ -181,6 +181,32 @@ public class BillerIntegrationService implements BillerPort {
     }
   }
 
+  @Override
+  public com.paylink.payment.port.BillerStatusResult checkPaymentStatus(BillerStatusQuery query) {
+    if (query == null) {
+      return com.paylink.payment.port.BillerStatusResult.unknown(
+          "Biller status query must not be null.");
+    }
+    BillerStatusResult result =
+        queryStatus(
+            new BillerStatusCommand(
+                query.paymentReference(),
+                query.billerCode(),
+                query.serviceCode(),
+                query.accountIdentifier(),
+                query.billerTransactionReference()));
+    if (result == null) {
+      return com.paylink.payment.port.BillerStatusResult.unknown(
+          "Biller returned an empty status response.");
+    }
+    return new com.paylink.payment.port.BillerStatusResult(
+        result.outcome(),
+        result.billerTransactionReference(),
+        result.errorCode(),
+        result.errorMessage(),
+        result.observedAt());
+  }
+
   /** Status re-query hook for Mazen's Unknown-payment orchestration. */
   public BillerStatusResult queryStatus(BillerStatusCommand command) {
     if (command == null) {
@@ -209,35 +235,6 @@ public class BillerIntegrationService implements BillerPort {
       log.warn("Biller status query failed for {}", command.paymentReference(), ex);
       return BillerStatusResult.unknown("Biller status could not be determined.");
     }
-  }
-
-  /**
-   * Bridges Mazen's 5-field payment status contract to the internal biller status re-query hook.
-   */
-  @Override
-  public com.paylink.payment.port.BillerStatusResult checkPaymentStatus(BillerStatusQuery query) {
-    if (query == null) {
-      return com.paylink.payment.port.BillerStatusResult.unknown(
-          "Biller status query must not be null.");
-    }
-    BillerStatusResult result =
-        queryStatus(
-            new BillerStatusCommand(
-                query.paymentReference(),
-                query.billerCode(),
-                query.serviceCode(),
-                query.accountIdentifier(),
-                query.billerTransactionReference()));
-    if (result == null) {
-      return com.paylink.payment.port.BillerStatusResult.unknown(
-          "Biller returned an empty status response.");
-    }
-    return new com.paylink.payment.port.BillerStatusResult(
-        result.outcome(),
-        result.billerTransactionReference(),
-        result.errorCode(),
-        result.errorMessage(),
-        result.observedAt());
   }
 
   /** Returns the amount cached by a prior inquiry, used by adapters that reject overpayment. */

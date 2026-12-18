@@ -45,6 +45,10 @@ springdoc:
     enabled: true
 
 paylink:
+  recovery:
+    # Unknown-payment status re-check cadence (attempts themselves use the 1/5/15 minute schedule).
+    retry-interval-ms: 60000
+    initial-delay-ms: 60000
   notifications:
     max-retries: 3
     retry-interval: PT1M
