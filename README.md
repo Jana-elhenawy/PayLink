@@ -32,17 +32,18 @@ PayLink is structured as a **modular monolith** in a single Spring Boot applicat
 ```text
 src/main/java/com/paylink/
 ├── account/        # Customer registration (US-01), verification upgrade (US-02), AccountProfilePort
-├── admin/          # Support account block/unblock (US-21)
+├── admin/          # Support account block/unblock (US-21), DatabaseAccountProfilePort
 ├── audit/          # Immutable audit log service, listener, and read-only API (US-25)
+├── biller/         # Biller catalog, ElectroCo/AquaCo/TopUpNet adapters, callbacks, mock billers
 ├── common/         # GlobalExceptionHandler, OpenApiConfig, HeaderCurrentUserProvider, @RequireRole
 ├── domain/         # Shared JPA entities & enums (UserAccount, Wallet, WalletHold, LedgerEntry, SystemAccount)
 ├── ledger/         # LedgerService (double-entry zero-sum postings, ledger-derived balances)
 ├── notification/   # SMS/Push notification persistence & DB-backed retry scheduler (US-22, US-23)
-├── payment/        # Domain events (PaymentCompletedEvent, PaymentFailedEvent, PaymentRefundedEvent)
-├── reconciliation/ # Discrepancy event/model types
+├── payment/        # Payment orchestration, state machine, fees, commissions, fraud chain, refunds, recovery
+├── reconciliation/ # Settlement report reconciliation service & controller
 ├── support/        # Support payment history & search API (US-20)
 ├── topup/          # Simulated card & agent cash top-up flows with idempotency (US-04)
-└── wallet/         # WalletQueryService, WalletHoldService, WalletOperationsPort (US-03, HC-4)
+└── wallet/         # WalletQueryService, WalletHoldService, WalletOperationsPort, WalletPortAdapter (US-03, HC-4)
 ```
 
 ---
@@ -62,8 +63,10 @@ src/main/java/com/paylink/
 
 - **Customer Registration & Verification (`US-01`, `US-02`):** `POST /api/accounts/register` (PBKDF2-HMAC-SHA256 password hashing, Egyptian mobile validation, automatic `0.00` EGP wallet creation) and `POST /api/admin/accounts/{userId}/verify` (`ADMIN`).
 - **Ledger-Derived Wallet Balances & History (`US-03`, `US-05`):** `GET /api/wallets/me` and `GET /api/wallets/me/transactions` compute `availableBalance` and `heldBalance` strictly from immutable `dbo.ledger_entries` (never stored balance columns).
-- **Wallet Holds (`WalletOperationsPort`, `HC-4`):** Atomic `reserveHold`, `releaseHold`, and `captureHold` using SQL Server pessimistic write locks (`LockModeType.PESSIMISTIC_WRITE`).
+- **Wallet Holds (`WalletOperationsPort` & `WalletPortAdapter`, `HC-4`):** Atomic `reserveHold`, `releaseHold`, and `captureHold` using SQL Server pessimistic write locks (`LockModeType.PESSIMISTIC_WRITE`), wired to Payment Processing via `WalletPortAdapter`.
 - **Wallet Top-ups (`US-04`):** Simulated card top-up (`POST /api/wallets/me/top-ups/card`) and deadlock-free ordered dual-wallet agent cash top-up (`POST /api/agent/top-ups/cash`) with DB-enforced idempotency (`UQ_wallet_top_ups_actor_idempotency`).
+- **Payment Processing, Fees, Fraud & Recovery:** Bill inquiry (`POST /api/v1/payments/inquiries`), idempotent payment creation (`POST /api/v1/payments`), payment status lookup (`GET /api/v1/payments/{id}`, `/reference/{reference}`), refunds (`POST /api/v1/payments/{id}/refund`), state machine (`INITIATED -> FUNDS_HELD -> SENT_TO_BILLER -> COMPLETED | FAILED | UNKNOWN -> REFUNDED`), fee strategies, 40% agent commission, fraud chain (blocked account, 5–10,000 EGP single limits, 5,000/30,000 EGP daily limits, >5 in 60s velocity block), 1/5/15m `UNKNOWN` recovery retries, and reconciliation (`POST /api/v1/reconciliations/run`).
+- **Biller Catalog, Adapters & Callbacks:** Public & admin catalog (`/api/v1/billers`, `/api/v1/admin/billers`), `ElectroCoAdapter` (REST/JSON v2), `AquaCoAdapter` (SOAP/XML), `TopUpNetAdapter` (async + `POST /api/v1/callbacks/topupnet`), and local mock biller endpoints (`/mock/**`) enabled under `SPRING_PROFILES_ACTIVE=billers,mock-billers`.
 - **Audit, Support, Admin & Notifications (`US-20`–`US-25`):** Immutable audit trail (`GET /api/audit`), account block/unblock (`POST /api/admin/accounts/{userId}/block|unblock`), support payment/notification inspection, and DB-backed notification retries.
 - **Minimal Web Client:** Lightweight static HTML/JS dashboard served at `http://localhost:8080/` (`src/main/resources/static/index.html`).
 
@@ -74,7 +77,7 @@ src/main/java/com/paylink/
 - **Physical ERD:** See [docs/diagrams/Physical ERD.puml](docs/diagrams/Physical%20ERD.puml).
 - **Key Entities:** `dbo.user_accounts` (`V1`), `dbo.wallets` (`V2`), `dbo.ledger_entries` (`V3` + `V6` + trigger `TR_ledger_entries_immutable`), `dbo.wallet_holds` (`V4`), `dbo.system_accounts` (`V5`), `dbo.audit_logs` (`V40` + trigger `TR_audit_logs_immutable`), `dbo.notifications` (`V41`), `dbo.notification_attempts` (`V42`), and `dbo.wallet_top_ups` (`V43`).
 - **Identifier & Precision Rules:** Internal primary/foreign keys use `INT IDENTITY(1,1)`; financial operations use `UNIQUEIDENTIFIER` (`UUID`); monetary values use `DECIMAL(18,2)` / `BigDecimal`.
-- **Flyway Strategy:** Flyway is the single schema source of truth (`spring.jpa.hibernate.ddl-auto=validate`, `baseline-on-migrate=false`). Committed migrations (`V1`–`V6`, `V40`–`V43`) are never rewritten; all schema evolutions use forward-only migrations.
+- **Flyway Strategy:** Flyway is the single schema source of truth (`spring.jpa.hibernate.ddl-auto=validate`, `baseline-on-migrate=false`). Committed migrations (`V1`–`V11`, `V40`–`V43`) are never rewritten; all schema evolutions use forward-only migrations.
 
 ---
 
@@ -109,7 +112,10 @@ Copy `.env.example` to `.env` and set a strong SQL Server password:
 ```ini
 SA_PASSWORD=YourStrongPassword2026!
 ```
-Optional overrides in `application.yml`: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `SERVER_PORT` (default `8080`). Never commit `.env` or real credentials.
+Optional overrides in `application.yml` and `application-billers.yml`:
+- Database & server: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `SERVER_PORT` (default `8080`).
+- Biller integration & mock billers: `SPRING_PROFILES_ACTIVE=billers,mock-billers`, `ELECTROCO_BASE_URL`, `ELECTROCO_SIGNING_SECRET`, `AQUACO_BASE_URL`, `TOPUPNET_BASE_URL`, `TOPUPNET_CALLBACK_SECRET`.
+Never commit `.env` or real credentials.
 
 ---
 
@@ -174,7 +180,8 @@ Optional overrides in `application.yml`: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`,
 
 ---
 
-## 13. Known Limitations
+## 13. Known Limitations & Coordination Notes
 
-- Payment Processing (`Mazen`) and Biller Catalog/Integration (`Amgad`) REST controllers are not yet merged into this repository; the minimal UI shows an integration status notice when those endpoints return `404`.
 - Authentication currently uses the temporary `X-Caller-Id` header guard (`ADR-003`) pending a full JWT/token login flow.
+- Payment (`PaymentController`), Refund (`RefundController`), Reconciliation (`ReconciliationController`), and public Biller Catalog (`BillerCatalogController`) endpoints currently do not declare `@RequireRole` annotations (unlike `Accounts`, `Wallets`, `Top-ups`, `Admin`, `Support`, `Audit`, and `BillerCatalogAdminController`); coordinate role-guard additions with Mazen and Amgad before production exposure.
+- Real biller adapters and local mock billers (`/mock/electroco/**`, `/mock/aquaco/soap`, `/mock/topupnet/**`) are active only when `SPRING_PROFILES_ACTIVE` includes `billers` (and `mock-billers` for local mocks).
