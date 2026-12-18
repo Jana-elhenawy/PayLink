@@ -46,6 +46,17 @@ public class Wallet {
 
   protected Wallet() {}
 
+  public static Wallet create(UserAccount userAccount, WalletKind kind, LocalDateTime now) {
+    Wallet wallet = new Wallet();
+    wallet.userAccount = userAccount;
+    wallet.walletKind = kind;
+    wallet.currencyCode = "EGP";
+    wallet.status = WalletStatus.ACTIVE;
+    wallet.createdAt = now;
+    wallet.updatedAt = now;
+    return wallet;
+  }
+
   public Integer getId() {
     return id;
   }

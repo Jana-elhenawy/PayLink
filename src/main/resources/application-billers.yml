@@ -1,0 +1,72 @@
+# Enable biller integrations with SPRING_PROFILES_ACTIVE=billers (add mock-billers locally).
+# Real provider URLs and secrets must be overridden with environment variables.
+paylink:
+  billers:
+    default-timeout: 10s
+    providers:
+      ELECTROCO:
+        base-url: ${ELECTROCO_BASE_URL:http://localhost:8080}
+        api-version: v2
+        timeout: 10s
+        credential-reference: ELECTROCO_SIGNING_SECRET
+      AQUACO:
+        base-url: ${AQUACO_BASE_URL:http://localhost:8080}
+        api-version: soap11
+        timeout: 10s
+      TOPUPNET:
+        base-url: ${TOPUPNET_BASE_URL:http://localhost:8080}
+        api-version: v1
+        timeout: 10s
+    electroco:
+      inquiry-path: /mock/electroco/inquiry
+      payment-path: /mock/electroco/payment
+      signature-header: X-Signature
+      signing-secret: ${ELECTROCO_SIGNING_SECRET:}
+      amount-unit: PIASTERS
+      request-fields:
+        reference: paymentReference
+        account: meterNumber
+        amount: amountPiasters
+      response-fields:
+        status: status
+        reference: transactionReference
+        bill-amount: amountPiasters
+        error-code: errorCode
+        error-message: errorMessage
+      confirmed-values: [CONFIRMED, SUCCESS]
+      refused-values: [REFUSED, DECLINED, INSUFFICIENT_CREDIT]
+      not-found-values: [BILL_NOT_FOUND, NOT_FOUND]
+    aquaco:
+      soap-path: /mock/aquaco/soap
+      namespace: http://paylink.local/mock/aquaco
+      inquiry-operation: InquireBill
+      payment-operation: PayBill
+      status-operation: QueryPayment
+      refused-codes: REFUSED,INVALID_ACCOUNT,AMOUNT_ABOVE_BILL
+      success-codes: CONFIRMED,SUCCESS
+      not-found-codes: BILL_NOT_FOUND,NOT_FOUND
+      request-elements:
+        reference: PaymentReference
+        account: AccountIdentifier
+        amount: AmountEgp
+      response-elements:
+        status: Status
+        reference: TransactionReference
+        amount: AmountEgp
+        error-code: ErrorCode
+        error-message: ErrorMessage
+    topupnet:
+      payment-path: /mock/topupnet/payment
+      status-path: /mock/topupnet/status
+      signature-header: X-TopUpNet-Signature
+      callback-secret-reference: TOPUPNET_CALLBACK_SECRET
+      callback-secret: ${TOPUPNET_CALLBACK_SECRET:}
+      payment-reference-field: paymentReference
+      status-field: status
+      event-id-field: eventId
+      accepted-values: [ACCEPTED, PENDING]
+      success-values: [SUCCESS, CONFIRMED]
+      failed-values: [FAILED, FAILED_BY_BILLER]
+    mock:
+      scenario: SUCCESS
+      delay-millis: 0
