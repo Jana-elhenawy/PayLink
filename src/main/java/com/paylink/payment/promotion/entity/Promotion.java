@@ -19,7 +19,12 @@ public class Promotion {
   @Column(name = "id", nullable = false, updatable = false)
   private Integer id;
 
-  @Column(name = "biller_code", nullable = false, length = 50, updatable = false)
+  @Column(
+      name = "biller_code",
+      nullable = false,
+      length = 50,
+      updatable = false,
+      columnDefinition = "varchar(50)")
   private String billerCode;
 
   @Column(

@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -17,6 +18,7 @@ import com.paylink.payment.dto.BillInquiryResponse;
 import com.paylink.payment.dto.CreatePaymentRequest;
 import com.paylink.payment.dto.PaymentResponse;
 import com.paylink.payment.dto.PaymentStatusResponse;
+import com.paylink.payment.exception.InvalidPaymentStateTransitionException;
 import com.paylink.payment.exception.PaymentNotFoundException;
 import com.paylink.payment.fraud.PaymentValidationChain;
 import com.paylink.payment.model.Payment;
@@ -238,6 +240,38 @@ class PaymentServiceFlowTest {
 
     assertThat(response.status()).isEqualTo(PaymentStatus.REFUNDED);
     verify(walletPort).releaseHold(777);
+  }
+
+  @Test
+  @DisplayName("Calling releaseHoldForFailedPayment twice records daily usage release only once")
+  void shouldRecordDailyUsageReleaseOnlyOnceWhenHoldReleaseIsRepeated() {
+    Payment failedPayment =
+        Payment.initiate(
+            "PAY-FAIL-2",
+            "idem-fail-2",
+            "hash-fail-2",
+            4,
+            40,
+            "AQUACO",
+            "WATER_BILL",
+            "ACC-77",
+            new BigDecimal("120.00"),
+            new BigDecimal("0.00"));
+    ReflectionTestUtils.setField(failedPayment, "id", 778);
+    failedPayment.holdFunds("HOLD-AQUA-2", "WALLET_HOLD_CONFIRMED");
+    failedPayment.sendToBiller("BILLER_DISPATCHED");
+    failedPayment.fail("BILLER_REFUSED", "Amount exceeds bill balance", "E_OVER", "BILLER_REFUSED");
+
+    when(paymentRepository.findById(778)).thenReturn(Optional.of(failedPayment));
+
+    PaymentResponse response = paymentService.releaseHoldForFailedPayment(778, "HOLD_RELEASED");
+    assertThat(response.status()).isEqualTo(PaymentStatus.REFUNDED);
+
+    assertThatThrownBy(() -> paymentService.releaseHoldForFailedPayment(778, "HOLD_RELEASED"))
+        .isInstanceOf(InvalidPaymentStateTransitionException.class);
+
+    verify(walletPort, times(1)).releaseHold(778);
+    verify(dailyUsageService, times(1)).recordReleased(4, new BigDecimal("120.00"));
   }
 
   @Test

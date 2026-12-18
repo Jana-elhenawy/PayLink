@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.paylink.common.security.HeaderCurrentUserProvider;
+import com.paylink.notification.provider.StubSmsProvider;
 import com.paylink.notification.service.NotificationRetryScheduler;
 import com.paylink.payment.event.PaymentCompletedEvent;
 import com.paylink.payment.event.PaymentFailedEvent;
@@ -87,6 +88,7 @@ class ModuleEndToEndIntegrationTest {
   @Autowired private ApplicationEventPublisher eventPublisher;
   @Autowired private TransactionTemplate transactionTemplate;
   @Autowired private NotificationRetryScheduler retryScheduler;
+  @Autowired private StubSmsProvider stubSmsProvider;
   @Autowired private JdbcTemplate jdbcTemplate;
   @Autowired private MockMvc mockMvc;
 
@@ -96,6 +98,7 @@ class ModuleEndToEndIntegrationTest {
 
   @BeforeEach
   void cleanAndSeedUsers() {
+    stubSmsProvider.setFailAlways(true);
     jdbcTemplate.update("DELETE FROM dbo.notification_attempts");
     jdbcTemplate.update("DELETE FROM dbo.notifications");
     jdbcTemplate.update("DELETE FROM dbo.velocity_blocks");
@@ -186,6 +189,86 @@ class ModuleEndToEndIntegrationTest {
                 .param("entityId", "PAY-MOD-2"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.totalElements").value(2));
+
+    // Support payment search returns real DB payments and blocks unauthorized roles
+    mockMvc
+        .perform(
+            get("/api/support/payments")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, supportUserId.toString())
+                .param("userId", customerUserId.toString()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(3));
+
+    mockMvc
+        .perform(
+            get("/api/support/payments")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, customerUserId.toString()))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+  }
+
+  @Test
+  void rolledBackPaymentTransactionProducesNoAuditLogAndNoNotifications() {
+    Instant now = Instant.parse("2026-12-17T12:30:00Z");
+    Integer rolledBackId =
+        insertPayment("PAY-ROLLBACK-1", customerUserId, "COMPLETED", new BigDecimal("40.00"), now);
+
+    transactionTemplate.executeWithoutResult(
+        status -> {
+          eventPublisher.publishEvent(
+              new PaymentCompletedEvent(
+                  rolledBackId, "PAY-ROLLBACK-1", "ELECTROCO", new BigDecimal("42.00"), now));
+          status.setRollbackOnly();
+        });
+
+    Integer auditCount =
+        jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM dbo.audit_logs WHERE entity_id = 'PAY-ROLLBACK-1'",
+            Integer.class);
+    assertEquals(0, auditCount);
+
+    Integer notificationCount =
+        jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM dbo.notifications WHERE payment_reference = 'PAY-ROLLBACK-1'",
+            Integer.class);
+    assertEquals(0, notificationCount);
+  }
+
+  @Test
+  void notificationSucceedingOnSecondAttemptStopsRetrying() {
+    Instant now = Instant.parse("2026-12-17T13:00:00Z");
+    Integer paymentId =
+        insertPayment("PAY-RETRY-2", customerUserId, "COMPLETED", new BigDecimal("80.00"), now);
+
+    transactionTemplate.executeWithoutResult(
+        status ->
+            eventPublisher.publishEvent(
+                new PaymentCompletedEvent(
+                    paymentId, "PAY-RETRY-2", "ELECTROCO", new BigDecimal("82.00"), now)));
+
+    Map<String, Object> beforeRetry =
+        jdbcTemplate.queryForMap(
+            "SELECT status, attempts FROM dbo.notifications WHERE payment_reference = 'PAY-RETRY-2' AND channel = 'SMS'");
+    assertEquals("PENDING", beforeRetry.get("status"));
+    assertEquals(1, beforeRetry.get("attempts"));
+
+    // Recover SMS provider before 2nd attempt
+    stubSmsProvider.setFailAlways(false);
+    retryScheduler.pollAndRetry();
+
+    Map<String, Object> afterSecondAttempt =
+        jdbcTemplate.queryForMap(
+            "SELECT status, attempts FROM dbo.notifications WHERE payment_reference = 'PAY-RETRY-2' AND channel = 'SMS'");
+    assertEquals("DELIVERED", afterSecondAttempt.get("status"));
+    assertEquals(2, afterSecondAttempt.get("attempts"));
+
+    // Subsequent scheduler runs must not retry an already-delivered notification
+    retryScheduler.pollAndRetry();
+    Map<String, Object> afterExtraPoll =
+        jdbcTemplate.queryForMap(
+            "SELECT status, attempts FROM dbo.notifications WHERE payment_reference = 'PAY-RETRY-2' AND channel = 'SMS'");
+    assertEquals("DELIVERED", afterExtraPoll.get("status"));
+    assertEquals(2, afterExtraPoll.get("attempts"));
   }
 
   @Test

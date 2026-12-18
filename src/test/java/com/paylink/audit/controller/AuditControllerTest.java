@@ -184,6 +184,39 @@ class AuditControllerTest {
         .andExpect(status().isMethodNotAllowed());
   }
 
+  @Test
+  void returns400WhenDateRangeOrPaginationIsInvalid() throws Exception {
+    UserAccount admin = mockAccount(1, AccountRole.ADMIN);
+    when(callerAccountRepository.findById(1)).thenReturn(Optional.of(admin));
+
+    mockMvc
+        .perform(
+            get("/api/audit")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, "1")
+                .param("from", "2026-12-16T00:00:00Z")
+                .param("to", "2026-12-15T00:00:00Z"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_AUDIT_RECORD"));
+
+    mockMvc
+        .perform(
+            get("/api/audit")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, "1")
+                .param("page", "-1"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_AUDIT_RECORD"));
+
+    mockMvc
+        .perform(
+            get("/api/audit")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, "1")
+                .param("size", "101"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_AUDIT_RECORD"));
+
+    verifyNoInteractions(auditService);
+  }
+
   private static UserAccount mockAccount(Integer id, AccountRole role) {
     UserAccount account = mock(UserAccount.class);
     when(account.getId()).thenReturn(id);

@@ -35,7 +35,9 @@ public class SecurityWebConfig {
     return new WebMvcConfigurer() {
       @Override
       public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(roleAuthorizationInterceptor);
+        registry
+            .addInterceptor(roleAuthorizationInterceptor)
+            .excludePathPatterns("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html");
       }
     };
   }

@@ -6,6 +6,8 @@ public enum DiscrepancyType {
   PAID_AT_BILLER_FAILED_IN_PAYLINK(DiscrepancySeverity.CRITICAL),
   /** Biller settled a payment that PayLink still considers UNKNOWN. */
   PAID_AT_BILLER_UNKNOWN_IN_PAYLINK(DiscrepancySeverity.HIGH),
+  /** Biller settled a payment that PayLink holds in another non-COMPLETED state. */
+  STATUS_MISMATCH(DiscrepancySeverity.HIGH),
   /** Both sides know the payment but the settled amount differs from PayLink money. */
   AMOUNT_MISMATCH(DiscrepancySeverity.MEDIUM),
   /** Biller reports a reference that has no PayLink payment. */

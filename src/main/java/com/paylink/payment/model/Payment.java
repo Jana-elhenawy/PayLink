@@ -37,19 +37,35 @@ import java.util.Objects;
 public class Payment {
 
   private static final int MONETARY_SCALE = 2;
+  private static final RecoveryBackoffPolicy RECOVERY_BACKOFF_POLICY = new RecoveryBackoffPolicy();
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   @Column(name = "id", nullable = false, updatable = false)
   private Integer id;
 
-  @Column(name = "reference", nullable = false, length = 64, updatable = false)
+  @Column(
+      name = "reference",
+      nullable = false,
+      length = 64,
+      updatable = false,
+      columnDefinition = "varchar(64)")
   private String reference;
 
-  @Column(name = "idempotency_key", nullable = false, length = 128, updatable = false)
+  @Column(
+      name = "idempotency_key",
+      nullable = false,
+      length = 128,
+      updatable = false,
+      columnDefinition = "varchar(128)")
   private String idempotencyKey;
 
-  @Column(name = "request_hash", nullable = false, length = 64, updatable = false)
+  @Column(
+      name = "request_hash",
+      nullable = false,
+      length = 64,
+      updatable = false,
+      columnDefinition = "varchar(64)")
   private String requestHash;
 
   @Column(name = "user_id", nullable = false, updatable = false)
@@ -64,13 +80,28 @@ public class Payment {
   @Column(name = "agent_wallet_id", updatable = false)
   private Integer agentWalletId;
 
-  @Column(name = "biller_code", nullable = false, length = 50, updatable = false)
+  @Column(
+      name = "biller_code",
+      nullable = false,
+      length = 50,
+      updatable = false,
+      columnDefinition = "varchar(50)")
   private String billerCode;
 
-  @Column(name = "service_code", nullable = false, length = 50, updatable = false)
+  @Column(
+      name = "service_code",
+      nullable = false,
+      length = 50,
+      updatable = false,
+      columnDefinition = "varchar(50)")
   private String serviceCode;
 
-  @Column(name = "account_identifier", nullable = false, length = 100, updatable = false)
+  @Column(
+      name = "account_identifier",
+      nullable = false,
+      length = 100,
+      updatable = false,
+      columnDefinition = "varchar(100)")
   private String accountIdentifier;
 
   @Column(name = "bill_amount", nullable = false, precision = 18, scale = 2, updatable = false)
@@ -83,29 +114,41 @@ public class Payment {
   private BigDecimal totalAmount;
 
   @Enumerated(EnumType.STRING)
-  @Column(name = "status", nullable = false, length = 30)
+  @Column(name = "status", nullable = false, length = 30, columnDefinition = "varchar(30)")
   private PaymentStatus status;
 
-  @Column(name = "hold_reference", length = 64)
+  @Column(name = "hold_reference", length = 64, columnDefinition = "varchar(64)")
   private String holdReference;
 
   @Column(name = "hold_released", nullable = false)
   private boolean holdReleased;
 
-  @Column(name = "biller_transaction_reference", length = 100)
+  @Column(name = "biller_transaction_reference", length = 100, columnDefinition = "varchar(100)")
   private String billerTransactionReference;
 
-  @Column(name = "biller_error_code", length = 64)
+  @Column(name = "biller_error_code", length = 64, columnDefinition = "varchar(64)")
   private String billerErrorCode;
 
-  @Column(name = "reason_code", length = 64)
+  @Column(name = "reason_code", length = 64, columnDefinition = "varchar(64)")
   private String reasonCode;
 
-  @Column(name = "reason_message", length = 255)
+  @Column(name = "reason_message", length = 255, columnDefinition = "varchar(255)")
   private String reasonMessage;
 
   @Column(name = "unknown_since", columnDefinition = "datetime2")
   private Instant unknownSince;
+
+  @Column(name = "retry_count", nullable = false)
+  private int retryCount;
+
+  @Column(name = "last_retry_at", columnDefinition = "datetime2")
+  private Instant lastRetryAt;
+
+  @Column(name = "next_retry_at", columnDefinition = "datetime2")
+  private Instant nextRetryAt;
+
+  @Column(name = "reconciliation_required", nullable = false)
+  private boolean reconciliationRequired;
 
   @Column(name = "created_at", nullable = false, updatable = false, columnDefinition = "datetime2")
   private Instant createdAt;
@@ -156,6 +199,9 @@ public class Payment {
     this.totalAmount =
         this.billAmount.add(this.feeAmount).setScale(MONETARY_SCALE, RoundingMode.UNNECESSARY);
     this.status = PaymentStatus.INITIATED;
+    this.holdReleased = false;
+    this.retryCount = 0;
+    this.reconciliationRequired = false;
     this.createdAt = now;
     this.updatedAt = now;
     this.transitions.add(
@@ -249,6 +295,37 @@ public class Payment {
   }
 
   /**
+   * Marks the wallet hold for this payment as released so callers never issue a duplicate {@code
+   * WalletPort.releaseHold} call.
+   */
+  public void markHoldReleased() {
+    this.holdReleased = true;
+  }
+
+  /**
+   * Records an inconclusive status check on an {@code UNKNOWN} payment.
+   *
+   * <p>{@code nextRetryAt} may be {@code null} when the retry budget is exhausted; the caller then
+   * flags the payment for reconciliation.
+   */
+  public void recordRetryAttempt(Instant attemptedAt, Instant nextRetryAt) {
+    this.retryCount++;
+    this.lastRetryAt = Objects.requireNonNull(attemptedAt, "attemptedAt must not be null");
+    this.nextRetryAt = nextRetryAt;
+    this.updatedAt = attemptedAt;
+  }
+
+  /**
+   * Stops automatic status checks and leaves the payment in {@code UNKNOWN} for manual
+   * reconciliation. The held funds are intentionally not released.
+   */
+  public void markReconciliationRequired() {
+    this.reconciliationRequired = true;
+    this.nextRetryAt = null;
+    this.updatedAt = Instant.now();
+  }
+
+  /**
    * Executes a validated state transition requested by the active {@link PaymentState} instance.
    */
   public void applyStateTransition(
@@ -285,8 +362,17 @@ public class Payment {
     if (reasonMessage != null) {
       this.reasonMessage = reasonMessage;
     }
-    if (targetStatus == PaymentStatus.UNKNOWN && this.unknownSince == null) {
-      this.unknownSince = now;
+    if (targetStatus == PaymentStatus.UNKNOWN) {
+      if (this.unknownSince == null) {
+        this.unknownSince = now;
+        this.nextRetryAt = RECOVERY_BACKOFF_POLICY.firstRetryAt(now);
+      }
+    } else {
+      // Resolving an UNKNOWN payment cancels any pending recovery check.
+      this.nextRetryAt = null;
+    }
+    if (targetStatus == PaymentStatus.REFUNDED) {
+      this.holdReleased = true;
     }
 
     this.transitions.add(
@@ -399,11 +485,6 @@ public class Payment {
     return holdReleased;
   }
 
-  /** Marks the wallet hold as released so release operations remain idempotent. */
-  public void markHoldReleased() {
-    this.holdReleased = true;
-  }
-
   public String getBillerTransactionReference() {
     return billerTransactionReference;
   }
@@ -422,6 +503,22 @@ public class Payment {
 
   public Instant getUnknownSince() {
     return unknownSince;
+  }
+
+  public int getRetryCount() {
+    return retryCount;
+  }
+
+  public Instant getLastRetryAt() {
+    return lastRetryAt;
+  }
+
+  public Instant getNextRetryAt() {
+    return nextRetryAt;
+  }
+
+  public boolean isReconciliationRequired() {
+    return reconciliationRequired;
   }
 
   public Instant getCreatedAt() {
