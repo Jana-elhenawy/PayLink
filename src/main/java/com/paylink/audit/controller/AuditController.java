@@ -1,6 +1,7 @@
 package com.paylink.audit.controller;
 
 import com.paylink.audit.dto.AuditLogResponse;
+import com.paylink.audit.exception.InvalidAuditRecordException;
 import com.paylink.audit.service.AuditService;
 import com.paylink.common.config.OpenApiConfig;
 import com.paylink.common.exception.ApiErrorResponse;
@@ -82,8 +83,20 @@ public class AuditController {
           @RequestParam(required = false)
           @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
           Instant to,
+      @Parameter(description = "Zero-based page index (>= 0)") @RequestParam(required = false)
+          Integer page,
+      @Parameter(description = "Page size (1..100)") @RequestParam(required = false) Integer size,
       @PageableDefault(size = 20, sort = "occurredAt", direction = Sort.Direction.DESC)
           Pageable pageable) {
+    if (from != null && to != null && from.isAfter(to)) {
+      throw new InvalidAuditRecordException("'from' must not be after 'to'");
+    }
+    if (page != null && page < 0) {
+      throw new InvalidAuditRecordException("page must be >= 0");
+    }
+    if (size != null && (size < 1 || size > 100)) {
+      throw new InvalidAuditRecordException("size must be between 1 and 100");
+    }
     return ResponseEntity.ok(auditService.search(entityType, entityId, action, from, to, pageable));
   }
 }
