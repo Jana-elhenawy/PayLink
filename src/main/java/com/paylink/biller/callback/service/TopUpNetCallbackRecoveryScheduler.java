@@ -43,7 +43,8 @@ public class TopUpNetCallbackRecoveryScheduler {
     Instant retryBefore = Instant.now().minusSeconds(30);
     List<CallbackEventEntity> events =
         repository.findTop50ByProcessingStatusInAndProcessedAtBeforeOrderByReceivedAtAsc(
-            List.of(CallbackProcessingStatus.PENDING.name(), CallbackProcessingStatus.FAILED.name()),
+            List.of(
+                CallbackProcessingStatus.PENDING.name(), CallbackProcessingStatus.FAILED.name()),
             retryBefore);
     for (CallbackEventEntity stored : events) {
       try {
@@ -53,10 +54,17 @@ public class TopUpNetCallbackRecoveryScheduler {
         }
         eventPublisher.publishEvent(
             new PaymentCallbackEvent(
-                stored.getEventKey(), stored.getExternalEventId(), stored.getPaymentReference(),
-                outcome, stored.getReasonCode(), null, null, stored.getProcessedAt()));
+                stored.getEventKey(),
+                stored.getExternalEventId(),
+                stored.getPaymentReference(),
+                outcome,
+                stored.getReasonCode(),
+                null,
+                null,
+                stored.getProcessedAt()));
       } catch (IllegalArgumentException | NullPointerException ex) {
-        log.warn("Skipping retryable callback with invalid stored outcome: {}", stored.getEventKey());
+        log.warn(
+            "Skipping retryable callback with invalid stored outcome: {}", stored.getEventKey());
       }
     }
   }

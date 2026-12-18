@@ -94,15 +94,29 @@ public class TopUpNetCallbackService {
     BillerOutcome outcome = mapOutcome(config, status);
     if (outcome == BillerOutcome.ACCEPTED) {
       return recordAndReturn(
-          eventKey, externalEventId, paymentReference, outcome, rawPayload, json,
-          CallbackHandlingResult.IGNORED, CallbackProcessingStatus.IGNORED,
-          "CALLBACK_ACCEPTED_NO_STATE_CHANGE", false);
+          eventKey,
+          externalEventId,
+          paymentReference,
+          outcome,
+          rawPayload,
+          json,
+          CallbackHandlingResult.IGNORED,
+          CallbackProcessingStatus.IGNORED,
+          "CALLBACK_ACCEPTED_NO_STATE_CHANGE",
+          false);
     }
     if (outcome == BillerOutcome.UNKNOWN) {
       return recordAndReturn(
-          eventKey, externalEventId, paymentReference, outcome, rawPayload, json,
-          CallbackHandlingResult.IGNORED, CallbackProcessingStatus.IGNORED,
-          "CALLBACK_STATUS_UNMAPPED", true);
+          eventKey,
+          externalEventId,
+          paymentReference,
+          outcome,
+          rawPayload,
+          json,
+          CallbackHandlingResult.IGNORED,
+          CallbackProcessingStatus.IGNORED,
+          "CALLBACK_STATUS_UNMAPPED",
+          true);
     }
 
     CallbackStateLookup lookup = stateLookup.getIfAvailable();
@@ -111,27 +125,55 @@ public class TopUpNetCallbackService {
           lookup.findByReference(paymentReference);
       if (current.isEmpty()) {
         return recordAndReturn(
-            eventKey, externalEventId, paymentReference, outcome, rawPayload, json,
-            CallbackHandlingResult.IGNORED, CallbackProcessingStatus.IGNORED,
-            "PAYMENT_REFERENCE_UNKNOWN", true);
+            eventKey,
+            externalEventId,
+            paymentReference,
+            outcome,
+            rawPayload,
+            json,
+            CallbackHandlingResult.IGNORED,
+            CallbackProcessingStatus.IGNORED,
+            "PAYMENT_REFERENCE_UNKNOWN",
+            true);
       }
       if (current.get().finalState()) {
         return recordAndReturn(
-            eventKey, externalEventId, paymentReference, outcome, rawPayload, json,
-            CallbackHandlingResult.IGNORED, CallbackProcessingStatus.IGNORED,
-            "CALLBACK_CONFLICTS_WITH_FINAL_STATE", true);
+            eventKey,
+            externalEventId,
+            paymentReference,
+            outcome,
+            rawPayload,
+            json,
+            CallbackHandlingResult.IGNORED,
+            CallbackProcessingStatus.IGNORED,
+            "CALLBACK_CONFLICTS_WITH_FINAL_STATE",
+            true);
       }
     }
 
     CallbackHandlingResult recorded =
         recordAndReturn(
-            eventKey, externalEventId, paymentReference, outcome, rawPayload, json,
-            CallbackHandlingResult.PROCESSED, CallbackProcessingStatus.PENDING, null, false);
+            eventKey,
+            externalEventId,
+            paymentReference,
+            outcome,
+            rawPayload,
+            json,
+            CallbackHandlingResult.PROCESSED,
+            CallbackProcessingStatus.PENDING,
+            null,
+            false);
     if (recorded == CallbackHandlingResult.PROCESSED) {
       eventPublisher.publishEvent(
           new PaymentCallbackEvent(
-              eventKey, externalEventId, paymentReference, outcome,
-              text(json, "errorCode"), text(json, "errorMessage"), null, Instant.now()));
+              eventKey,
+              externalEventId,
+              paymentReference,
+              outcome,
+              text(json, "errorCode"),
+              text(json, "errorMessage"),
+              null,
+              Instant.now()));
     }
     return recorded;
   }
@@ -207,8 +249,14 @@ public class TopUpNetCallbackService {
     }
     eventPublisher.publishEvent(
         new PaymentCallbackEvent(
-            stored.getEventKey(), stored.getExternalEventId(), stored.getPaymentReference(),
-            outcome, stored.getReasonCode(), null, null, stored.getProcessedAt()));
+            stored.getEventKey(),
+            stored.getExternalEventId(),
+            stored.getPaymentReference(),
+            outcome,
+            stored.getReasonCode(),
+            null,
+            null,
+            stored.getProcessedAt()));
   }
 
   private static BillerOutcome mapOutcome(
