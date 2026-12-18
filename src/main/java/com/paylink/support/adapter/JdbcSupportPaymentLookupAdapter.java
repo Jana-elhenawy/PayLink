@@ -104,6 +104,8 @@ public class JdbcSupportPaymentLookupAdapter implements SupportPaymentLookupPort
   @Override
   public Page<SupportPaymentSummaryDto> search(
       String status, Integer userId, Instant from, Instant to, Pageable pageable) {
+    pageable = pageable == null ? Pageable.unpaged() : pageable;
+
     StringBuilder whereClause = new StringBuilder(" WHERE 1 = 1");
     MapSqlParameterSource params = new MapSqlParameterSource();
 
@@ -144,7 +146,7 @@ public class JdbcSupportPaymentLookupAdapter implements SupportPaymentLookupPort
             .append(whereClause)
             .append(orderByClause);
 
-    if (pageable != null && pageable.isPaged()) {
+    if (pageable.isPaged()) {
       selectSql.append(" OFFSET :offset ROWS FETCH NEXT :pageSize ROWS ONLY");
       params.addValue("offset", pageable.getOffset());
       params.addValue("pageSize", pageable.getPageSize());

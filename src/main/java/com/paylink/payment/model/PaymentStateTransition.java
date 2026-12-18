@@ -28,17 +28,27 @@ public class PaymentStateTransition {
   private Payment payment;
 
   @Enumerated(EnumType.STRING)
-  @Column(name = "from_state", length = 30, updatable = false)
+  @Column(name = "from_state", length = 30, updatable = false, columnDefinition = "varchar(30)")
   private PaymentStatus fromState;
 
   @Enumerated(EnumType.STRING)
-  @Column(name = "to_state", nullable = false, length = 30, updatable = false)
+  @Column(
+      name = "to_state",
+      nullable = false,
+      length = 30,
+      updatable = false,
+      columnDefinition = "varchar(30)")
   private PaymentStatus toState;
 
-  @Column(name = "trigger_event", nullable = false, length = 100, updatable = false)
+  @Column(
+      name = "trigger_event",
+      nullable = false,
+      length = 100,
+      updatable = false,
+      columnDefinition = "varchar(100)")
   private String triggerEvent;
 
-  @Column(name = "reason", length = 255, updatable = false)
+  @Column(name = "reason", length = 255, updatable = false, columnDefinition = "varchar(255)")
   private String reason;
 
   @Column(

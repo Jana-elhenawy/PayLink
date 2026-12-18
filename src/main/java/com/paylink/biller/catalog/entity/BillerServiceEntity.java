@@ -24,13 +24,17 @@ public class BillerServiceEntity {
   @JoinColumn(name = "biller_id", nullable = false)
   private BillerEntity biller;
 
-  @Column(name = "service_code", nullable = false, length = 50)
+  @Column(name = "service_code", nullable = false, length = 50, columnDefinition = "varchar(50)")
   private String serviceCode;
 
   @Column(name = "service_name", nullable = false, length = 100, columnDefinition = "nvarchar(100)")
   private String serviceName;
 
-  @Column(name = "service_category", nullable = false, length = 50)
+  @Column(
+      name = "service_category",
+      nullable = false,
+      length = 50,
+      columnDefinition = "varchar(50)")
   private String serviceCategory;
 
   @Column(

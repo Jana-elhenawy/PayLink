@@ -28,13 +28,13 @@ import com.paylink.notification.config.NotificationConfig;
 import com.paylink.notification.controller.SupportNotificationController;
 import com.paylink.notification.listener.NotificationEventListener;
 import com.paylink.notification.port.PaymentNotificationContextPort;
-import com.paylink.notification.provider.UnavailablePaymentNotificationContextAdapter;
 import com.paylink.notification.repository.NotificationAttemptRepository;
 import com.paylink.notification.repository.NotificationRepository;
 import com.paylink.notification.service.NotificationRetryScheduler;
 import com.paylink.notification.service.NotificationService;
 import com.paylink.payment.commission.repository.AgentCommissionRepository;
 import com.paylink.payment.fraud.repository.VelocityBlockRepository;
+import com.paylink.payment.notification.PaymentNotificationContextAdapter;
 import com.paylink.payment.promotion.repository.PromotionRepository;
 import com.paylink.payment.repository.PaymentRepository;
 import com.paylink.payment.usage.repository.DailyUsageRepository;
@@ -85,7 +85,7 @@ class PayLinkContextWiringTest {
     assertNotNull(context.getBean(NotificationRetryScheduler.class));
     assertNotNull(context.getBean(NotificationEventListener.class));
     assertInstanceOf(
-        UnavailablePaymentNotificationContextAdapter.class,
+        PaymentNotificationContextAdapter.class,
         context.getBean(PaymentNotificationContextPort.class));
 
     assertNotNull(context.getBean(SupportPaymentController.class));
@@ -247,6 +247,17 @@ class PayLinkContextWiringTest {
     @Bean
     com.paylink.topup.repository.WalletTopUpRepository walletTopUpRepository() {
       return mock(com.paylink.topup.repository.WalletTopUpRepository.class);
+    }
+
+    @Bean
+    com.paylink.payment.refund.repository.RefundRecordRepository refundRecordRepository() {
+      return mock(com.paylink.payment.refund.repository.RefundRecordRepository.class);
+    }
+
+    @Bean
+    com.paylink.reconciliation.repository.ReconciliationRunRepository
+        reconciliationRunRepository() {
+      return mock(com.paylink.reconciliation.repository.ReconciliationRunRepository.class);
     }
   }
 }
