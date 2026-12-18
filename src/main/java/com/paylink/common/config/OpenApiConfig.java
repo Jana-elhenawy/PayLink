@@ -20,6 +20,7 @@ import org.springframework.context.annotation.Configuration;
 public class OpenApiConfig {
 
   public static final String SECURITY_SCHEME_NAME = "CallerIdAuth";
+  public static final String CALLER_ID_SECURITY_SCHEME = SECURITY_SCHEME_NAME;
 
   @Bean
   public OpenAPI payLinkOpenApi() {
@@ -46,7 +47,7 @@ public class OpenApiConfig {
   public GroupedOpenApi accountsApiGroup() {
     return GroupedOpenApi.builder()
         .group("Accounts")
-        .pathsToMatch("/api/accounts/**", "/api/admin/accounts/*/verify")
+        .pathsToMatch("/api/accounts/**", "/api/admin/accounts/*/verify", "/api/v1/accounts/**")
         .build();
   }
 
@@ -58,7 +59,8 @@ public class OpenApiConfig {
             "/api/wallets/me",
             "/api/wallets/me/transactions",
             "/api/wallets/{walletId}",
-            "/api/wallets/{walletId}/transactions")
+            "/api/wallets/{walletId}/transactions",
+            "/api/v1/wallets/**")
         .build();
   }
 
@@ -66,20 +68,33 @@ public class OpenApiConfig {
   public GroupedOpenApi topUpsApiGroup() {
     return GroupedOpenApi.builder()
         .group("Top-ups")
-        .pathsToMatch("/api/wallets/me/top-ups/**", "/api/agent/top-ups/**")
+        .pathsToMatch(
+            "/api/wallets/me/top-ups/**",
+            "/api/agent/top-ups/**",
+            "/api/v1/payments/**",
+            "/api/v1/topups/**",
+            "/api/v1/billers/**",
+            "/mock/**")
         .build();
   }
 
   @Bean
   public GroupedOpenApi auditApiGroup() {
-    return GroupedOpenApi.builder().group("Audit").pathsToMatch("/api/audit/**").build();
+    return GroupedOpenApi.builder()
+        .group("Audit")
+        .pathsToMatch("/api/audit/**", "/api/v1/audit/**")
+        .build();
   }
 
   @Bean
   public GroupedOpenApi adminApiGroup() {
     return GroupedOpenApi.builder()
         .group("Admin")
-        .pathsToMatch("/api/admin/accounts/*/block", "/api/admin/accounts/*/unblock")
+        .pathsToMatch(
+            "/api/admin/accounts/*/block",
+            "/api/admin/accounts/*/unblock",
+            "/api/admin/**",
+            "/api/v1/admin/**")
         .build();
   }
 
@@ -87,7 +102,7 @@ public class OpenApiConfig {
   public GroupedOpenApi supportApiGroup() {
     return GroupedOpenApi.builder()
         .group("Support")
-        .pathsToMatch("/api/support/payments/**")
+        .pathsToMatch("/api/support/payments/**", "/api/support/**")
         .build();
   }
 
@@ -95,7 +110,20 @@ public class OpenApiConfig {
   public GroupedOpenApi notificationsApiGroup() {
     return GroupedOpenApi.builder()
         .group("Notifications")
-        .pathsToMatch("/api/support/notifications/**")
+        .pathsToMatch("/api/support/notifications/**", "/api/v1/notifications/**")
         .build();
+  }
+
+  @Bean
+  public GroupedOpenApi providerCallbacksApi() {
+    return GroupedOpenApi.builder()
+        .group("Provider Callbacks")
+        .pathsToMatch("/api/v1/billers/callbacks/**")
+        .build();
+  }
+
+  @Bean
+  public GroupedOpenApi allRestApi() {
+    return GroupedOpenApi.builder().group("All REST APIs").pathsToMatch("/**").build();
   }
 }

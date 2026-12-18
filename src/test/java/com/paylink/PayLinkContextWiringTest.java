@@ -18,6 +18,9 @@ import com.paylink.audit.controller.AuditController;
 import com.paylink.audit.listener.AuditEventListener;
 import com.paylink.audit.repository.AuditLogRepository;
 import com.paylink.audit.service.AuditService;
+import com.paylink.biller.callback.repository.CallbackEventRepository;
+import com.paylink.biller.catalog.repository.BillerRepository;
+import com.paylink.biller.catalog.repository.BillerServiceRepository;
 import com.paylink.common.exception.GlobalExceptionHandler;
 import com.paylink.common.security.CallerAccountRepository;
 import com.paylink.common.security.RoleAuthorizationInterceptor;
@@ -30,6 +33,11 @@ import com.paylink.notification.repository.NotificationAttemptRepository;
 import com.paylink.notification.repository.NotificationRepository;
 import com.paylink.notification.service.NotificationRetryScheduler;
 import com.paylink.notification.service.NotificationService;
+import com.paylink.payment.commission.repository.AgentCommissionRepository;
+import com.paylink.payment.fraud.repository.VelocityBlockRepository;
+import com.paylink.payment.promotion.repository.PromotionRepository;
+import com.paylink.payment.repository.PaymentRepository;
+import com.paylink.payment.usage.repository.DailyUsageRepository;
 import com.paylink.support.config.SupportConfig;
 import com.paylink.support.controller.SupportPaymentController;
 import com.paylink.support.port.SupportBillerHistoryPort;
@@ -169,6 +177,46 @@ class PayLinkContextWiringTest {
     @Bean
     AdminAccountRepository adminAccountRepository() {
       return mock(AdminAccountRepository.class);
+    }
+
+    @Bean
+    CallbackEventRepository callbackEventRepository() {
+      return mock(CallbackEventRepository.class);
+    }
+
+    @Bean
+    BillerRepository billerRepository() {
+      return mock(BillerRepository.class);
+    }
+
+    @Bean
+    BillerServiceRepository billerServiceRepository() {
+      return mock(BillerServiceRepository.class);
+    }
+
+    @Bean
+    AgentCommissionRepository agentCommissionRepository() {
+      return mock(AgentCommissionRepository.class);
+    }
+
+    @Bean
+    VelocityBlockRepository velocityBlockRepository() {
+      return mock(VelocityBlockRepository.class);
+    }
+
+    @Bean
+    PromotionRepository promotionRepository() {
+      return mock(PromotionRepository.class);
+    }
+
+    @Bean
+    PaymentRepository paymentRepository() {
+      return mock(PaymentRepository.class);
+    }
+
+    @Bean
+    DailyUsageRepository dailyUsageRepository() {
+      return mock(DailyUsageRepository.class);
     }
 
     @Bean

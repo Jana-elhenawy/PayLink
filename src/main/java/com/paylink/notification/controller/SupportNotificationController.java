@@ -1,5 +1,6 @@
 package com.paylink.notification.controller;
 
+import com.paylink.common.config.OpenApiConfig;
 import com.paylink.common.exception.ApiErrorResponse;
 import com.paylink.common.security.RequireRole;
 import com.paylink.domain.account.AccountRole;
@@ -11,6 +12,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
@@ -27,8 +29,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/support/notifications")
 @RequireRole({AccountRole.SUPPORT})
 @Tag(
-    name = "Notifications",
-    description = "Support notification delivery status inspection endpoints (US-23)")
+    name = "Support Notifications",
+    description = "Support-only notification delivery status lookup (US-23).")
+@SecurityRequirement(name = OpenApiConfig.CALLER_ID_SECURITY_SCHEME)
 public class SupportNotificationController {
 
   private final NotificationService notificationService;
@@ -37,11 +40,10 @@ public class SupportNotificationController {
     this.notificationService = notificationService;
   }
 
-  @GetMapping
   @Operation(
-      summary = "Get notification delivery statuses by payment reference",
+      summary = "List notifications for a payment",
       description =
-          "Returns per-channel (SMS, PUSH) notification statuses and delivery attempt logs for a payment reference. Requires SUPPORT role via X-Caller-Id.")
+          "Returns per-channel (SMS, PUSH) notification delivery statuses and delivery attempt logs for a payment reference. Requires SUPPORT role via X-Caller-Id.")
   @ApiResponses({
     @ApiResponse(responseCode = "200", description = "Notification statuses returned"),
     @ApiResponse(
@@ -53,6 +55,7 @@ public class SupportNotificationController {
         description = "ACCESS_DENIED — caller role is not SUPPORT",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
+  @GetMapping
   public ResponseEntity<List<NotificationResponse>> getByPaymentReference(
       @Parameter(description = "Required payment reference", required = true) @RequestParam
           String paymentReference) {
