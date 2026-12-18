@@ -62,7 +62,7 @@ class AdminAccountBlockControllerTest {
   @ParameterizedTest
   @EnumSource(
       value = AccountRole.class,
-      names = {"CUSTOMER", "AGENT", "ADMIN"})
+      names = {"CUSTOMER", "AGENT", "ADMIN", "FINANCE"})
   void returns403ForNonSupportRoles(AccountRole role, CapturedOutput output) throws Exception {
     UserAccount caller = mockAccount(20, role);
     when(callerAccountRepository.findById(20)).thenReturn(Optional.of(caller));

@@ -64,7 +64,7 @@ class SupportPaymentControllerTest {
   @ParameterizedTest
   @EnumSource(
       value = AccountRole.class,
-      names = {"CUSTOMER", "AGENT", "ADMIN"})
+      names = {"CUSTOMER", "AGENT", "ADMIN", "FINANCE"})
   void returns403AndLogsDenialForNonSupportRolesOnLookup(AccountRole role, CapturedOutput output)
       throws Exception {
     UserAccount caller = mockAccount(20, role);
@@ -85,7 +85,7 @@ class SupportPaymentControllerTest {
   @ParameterizedTest
   @EnumSource(
       value = AccountRole.class,
-      names = {"CUSTOMER", "AGENT", "ADMIN"})
+      names = {"CUSTOMER", "AGENT", "ADMIN", "FINANCE"})
   void returns403ForNonSupportRolesOnSearch(AccountRole role) throws Exception {
     UserAccount caller = mockAccount(21, role);
     when(callerAccountRepository.findById(21)).thenReturn(Optional.of(caller));

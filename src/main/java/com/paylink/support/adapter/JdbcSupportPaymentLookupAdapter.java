@@ -13,6 +13,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -105,7 +106,7 @@ public class JdbcSupportPaymentLookupAdapter implements SupportPaymentLookupPort
   public Page<SupportPaymentSummaryDto> search(
       String status, Integer userId, Instant from, Instant to, Pageable pageable) {
 
-    Pageable effectivePageable = pageable != null ? pageable : Pageable.unpaged();
+    Pageable effectivePageable = Objects.requireNonNullElseGet(pageable, Pageable::unpaged);
 
     StringBuilder whereClause = new StringBuilder(" WHERE 1 = 1");
     MapSqlParameterSource params = new MapSqlParameterSource();
@@ -180,7 +181,8 @@ public class JdbcSupportPaymentLookupAdapter implements SupportPaymentLookupPort
   }
 
   private static String buildOrderByClause(Pageable pageable) {
-    if (pageable == null || pageable.getSort().isUnsorted()) {
+    Objects.requireNonNull(pageable, "pageable must not be null");
+    if (pageable.getSort().isUnsorted()) {
       return " ORDER BY created_at DESC, id DESC";
     }
 

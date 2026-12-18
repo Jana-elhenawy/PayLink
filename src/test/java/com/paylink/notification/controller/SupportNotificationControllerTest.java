@@ -56,7 +56,7 @@ class SupportNotificationControllerTest {
   @ParameterizedTest
   @EnumSource(
       value = AccountRole.class,
-      names = {"CUSTOMER", "AGENT", "ADMIN"})
+      names = {"CUSTOMER", "AGENT", "ADMIN", "FINANCE"})
   void returns403ForNonSupportRoles(AccountRole role) throws Exception {
     UserAccount account = mockAccount(20, role);
     when(callerAccountRepository.findById(20)).thenReturn(Optional.of(account));

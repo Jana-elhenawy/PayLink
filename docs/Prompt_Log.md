@@ -427,6 +427,113 @@ readability, such as using a horizontal or left-to-right layout.\]
 \[Record whether the new layout rendered clearly and remained
 readable.\]
 
+## Entry 8a -- Phase 2 Verification, Fixes, and PR Preparation
+
+**Date:** 2026-12-18\
+**Author:** Shrouk\
+**Stage:** Phase 2 -- Verification, Bug Fixes, and PR Preparation\
+**Tool and Model:** Antigravity -- Gemini 4 Hydrogen (Medium)
+
+**Prompt (as provided):**
+
+```text
+My branch is: rebuild-paylink-commits
+
+Task: Verify my modules against the Phase 2 requirements below, compare each requirement with the CURRENT code and tests, implement only what is missing, and prepare a PR from a separate feature branch into main. Do NOT assume anything is done: check the code and tests for every point.
+
+## My scope (strict)
+Notifications (delivery + retries), Audit (log, role guard, audit API), event consumers for Notifications and Audit, Support (payment search and payment history), Admin account block/unblock, my tests, my documentation, my section of docs/Prompt_Log.md, and my own Flyway migrations. Find my exact files with `git diff --name-only origin/main...rebuild-paylink-commits`.
+
+## Branch rules (updated)
+1. Run `git branch --show-current` and `git status`. Confirm I am on `rebuild-paylink-commits`. If there are uncommitted changes, list them and stop and ask me.
+2. Create ONE new feature branch off `rebuild-paylink-commits` named `feature/phase2-notifications-audit-support-admin`. Work and commit only there.
+3. You may push ONLY this new feature branch (`git push -u origin feature/phase2-notifications-audit-support-admin`). Never push, switch to, merge, rebase onto, reset to, or modify main or any teammate's branch. Never force-push.
+4. Open a PR from the feature branch into `main` using `gh pr create` if the gh CLI is available and authenticated. If not, do not try workarounds: print the exact PR title and body in the final report so I can paste it.
+5. Note in the PR body: this branch includes the commits of my open PR (rebuild-paylink-commits -> main) because the work builds on them; list which commits are new in this branch (`git log rebuild-paylink-commits..HEAD --oneline`).
+6. Ignore the untracked .vs/ folder. Never add it. Never use `git add .`; stage files by name.
+
+## HARD RULES
+- Do NOT edit any teammate's file (Payment Processing, Wallet, Biller Adapter, Reconciliation, shared entities, shared events, shared config, shared migrations, other modules' tests). Not even small fixes.
+- Shared event contracts (names and payloads) must NOT be changed. If something does not match what the payment module publishes, report it under "Needs coordination with Mazen/Amgad" with the exact proposed change. Do not change it.
+- Never weaken, skip, delete, or @Disabled a test to make it green.
+- No @SuppressWarnings to hide warnings. No hardcoded secrets. Money is BigDecimal / DECIMAL(18,2). IDs follow the standards (INT internal, UUID financial).
+- If something shared is missing, use a workaround inside my own module and list it for approval.
+
+## Requirements to verify and complete (for EACH one: find the code, find the tests, state SATISFIED or MISSING, then fix what is missing)
+
+1. Notifications triggered by events
+   - Payment success and failure notifications are triggered through domain/application events (PaymentCompletedEvent, PaymentFailedEvent, PaymentRefundedEvent).
+   - Compare my event names and payloads with what the payment module actually defines and publishes (check the event classes and grep for publishEvent / ApplicationEventPublisher in PaymentService, recovery, callback and ReconciliationService). Report every mismatch and every place where the event is defined but never published. Do not edit their files.
+   - Notification listener runs AFTER_COMMIT; Audit listener runs inside the transaction (ADR-001, ADR-002).
+
+2. Notification retries
+   - Max 3 delivery attempts total. Verify the implementation: attempt counting, delay/backoff if any, stop on success, final FAILED status recorded and logged, no infinite retries, no off-by-one (3 attempts, not 4).
+   - Provider exceptions (timeouts, 5xx, runtime errors) are caught and handled; a notification failure never rolls back or fails the payment; the failure never leaks to the payment caller.
+
+3. Support
+   - Payment search: filters, pagination (and fix any null-safety issue), input validation, correct returned fields, DTOs only (no entity leaks), no sensitive data exposed.
+   - Payment history: verify it exists and returns correct information. If it is missing, implement it inside my Support module following the existing hexagonal/adapter style, with DTOs, Swagger annotations and tests.
+   - Access restrictions: only the required roles (verify against the SRS and existing @RequireRole usage); 401/403 behavior tested.
+
+4. Administration
+   - Account block/unblock: role/authorization checks (currently @RequireRole SUPPORT per SRS US-21 / AC-21.5; keep it unless the SRS says otherwise), idempotency, correct status codes, blocked account behavior, and that each action is audited. Tests for authorized, unauthorized and forbidden cases.
+
+5. Audit log
+   - Relevant actions and changes are recorded and traceable: payment completed/failed/refunded, reconciliation discrepancy, account block/unblock, and any Support/Admin sensitive action. Each record has who/what/when/entity id/old->new value where applicable, append-only (no update/delete paths), role-guarded read API.
+   - Audit rows roll back with the transaction. Tests for each important operation.
+
+6. Prompt Log (docs/Prompt_Log.md)
+   - Read it fully first. Continue on top of what exists. Keep structure, numbering and format. Do not touch other people's sections.
+   - Add entries ONLY in the Shrouk section, after the last entry, for the real prompt I sent you now (verbatim), the tool/model, a summary of the real output, and an honest verdict: Accepted / Modified / Rejected with the reason, or "Pending review by Shrouk" if unsure.
+   - Do not invent prompts or outputs. Do not add generic examples. Check the existing Shrouk entries for placeholders, vague text or fabricated-looking content and list those lines in the report for me to fix; do not rewrite my earlier entries.
+
+7. Tests
+   - Unit + integration tests must cover: notification events and retries, Support search and history, administration actions, audit records. Find gaps, add the missing tests, and keep existing tests unchanged.
+
+8. HC-5: SMS / notification provider outage
+   - Search the code and tests for HC-5 (and "outage", "provider down", "SMS"). Verify an automated test exists that simulates a total provider outage and demonstrates: exactly 3 attempts, then status FAILED, failure recorded/logged, payment stays committed (no rollback), no exception propagates to the payment flow, and an audit/notification-failure record exists if the design requires it.
+   - If it is missing or weak, add it (integration level, deterministic, no real sleeping: use an injectable clock/scheduler or a zero-delay test config). Name the test so HC-5 is searchable (e.g. a @DisplayName containing "HC-5").
+   - Also cover: provider recovers on attempt 2 or 3 -> stops retrying and status is SENT.
+
+9. Pending Qodana warning
+   - "Nullability and data flow problems": `Argument pageable might be null` in src/main/java/com/paylink/support/adapter/JdbcSupportPaymentLookupAdapter.java:156. Fix the root cause (explicit contract / requireNonNull or safe default), no suppression, no behavior change, and add a test.
+
+## Verification (mandatory)
+1. `mvn -B clean verify` (Spotless, Flyway + Hibernate validate, JaCoCo, all tests). Fix failures in my scope and re-run until green. Report failures outside my scope; do not fix them.
+2. If the app cannot start with `mvn spring-boot:run`, find the real root cause (APPLICATION FAILED TO START / Caused by). If it is environmental (SQL Server not running, credentials, port, missing env variable), do not change code: tell me exactly what to start or set.
+3. Check Swagger via the existing OpenApiDocumentationTest (and live if the app can start): groups Audit, Admin, Support, Notifications show my endpoints, including the new history endpoint if added.
+4. Run `git status` and `git diff --stat origin/main...HEAD` and confirm every changed file is inside my scope.
+
+## Commits
+Make small, clear commits on the feature branch (Conventional Commits style, e.g. feat(support): ..., test(notifications): ..., docs: ...). Do not mention AI tools in commit messages.
+
+## PR body (must include)
+- Requirements table: # | Requirement | Status before (Already satisfied / Missing / Partial) | What I changed | Files | Tests.
+- The EXACT test results: command run, tests run / failures / errors / skipped, Spotless result, build result (copy from the real output, no rounding or invention).
+- Which requirements were already satisfied vs which ones were changed.
+- "Needs coordination with Mazen/Amgad": event contract mismatches, missing publishers in PaymentService / ReconciliationService, Integer paymentId vs UUID question.
+- Statement that no teammate file and no shared event contract was modified.
+
+## Final report to me
+- Requirement-by-requirement status (satisfied / changed / blocked) with evidence (file:line and test names).
+- Test results with exact commands and counts.
+- Branch name, commits list, PR URL (or the PR title and body to paste).
+- Items needing Mazen/Amgad decisions.
+- Prompt_Log lines added and any suspicious existing lines I should fix.
+- Anything you could not verify, with the reason.
+```
+
+**Summary of AI Answer:**\
+Verified all 9 Phase 2 requirements against the current code and tests on `feature/phase2-notifications-audit-support-admin`:
+- Confirmed Notifications, Audit, Support, and Admin implementations and event wiring (`NotificationEventListener` `AFTER_COMMIT`, `AuditEventListener` synchronous `@EventListener`, `JdbcSupportPaymentLookupAdapter`, `AdminAccountBlockController`, `AuditController`), and documented SRS alignment (AC-23.1/23.2/BR-13 specify 1 initial + 3 retries = 4 total attempts and `UNDELIVERED` status; US-21/AC-21.5 specifies `SUPPORT` role).
+- Fixed the Qodana nullability contract in `JdbcSupportPaymentLookupAdapter` using `Objects.requireNonNullElseGet(pageable, Pageable::unpaged)` and `Objects.requireNonNull(pageable, ...)`.
+- Added searchable `@DisplayName("HC-5: ...")` annotations and a 3rd-attempt SMS recovery test in `Hc5SmsOutageIntegrationTest`.
+- Added `FINANCE` to 403 `ACCESS_DENIED` parameterized tests in `SupportPaymentControllerTest`, `AdminAccountBlockControllerTest`, and `SupportNotificationControllerTest`.
+- Verified `mvn -B clean verify` (Spotless, Flyway + Hibernate validate, JaCoCo, unit + Testcontainers integration tests) and `OpenApiDocumentationTest`.
+
+**Verdict (accepted, fixed, rejected) and why:**\
+Pending review by Shrouk.
+
 ------------------------------------------------------------------------
 
 # 4. Youssef -- AI Prompt Records
