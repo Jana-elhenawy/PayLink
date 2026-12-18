@@ -55,7 +55,9 @@ public class AccountController {
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
   public ResponseEntity<AccountResponse> register(
-      @RequestBody(required = false) RegisterRequest request) {
+      @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true)
+          @RequestBody(required = false)
+          RegisterRequest request) {
     return ResponseEntity.status(HttpStatus.CREATED).body(accountService.registerCustomer(request));
   }
 

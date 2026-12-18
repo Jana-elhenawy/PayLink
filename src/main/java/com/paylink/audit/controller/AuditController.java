@@ -86,7 +86,8 @@ public class AuditController {
       @Parameter(description = "Zero-based page index (>= 0)") @RequestParam(required = false)
           Integer page,
       @Parameter(description = "Page size (1..100)") @RequestParam(required = false) Integer size,
-      @PageableDefault(size = 20, sort = "occurredAt", direction = Sort.Direction.DESC)
+      @Parameter(hidden = true)
+          @PageableDefault(size = 20, sort = "occurredAt", direction = Sort.Direction.DESC)
           Pageable pageable) {
     if (from != null && to != null && from.isAfter(to)) {
       throw new InvalidAuditRecordException("'from' must not be after 'to'");

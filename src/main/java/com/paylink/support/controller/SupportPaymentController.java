@@ -109,9 +109,11 @@ public class SupportPaymentController {
           @RequestParam(required = false)
           @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
           Instant to,
-      @RequestParam(required = false) Integer page,
-      @RequestParam(required = false) Integer size,
-      @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
+      @Parameter(description = "Zero-based page index (>= 0)") @RequestParam(required = false)
+          Integer page,
+      @Parameter(description = "Page size (1..100)") @RequestParam(required = false) Integer size,
+      @Parameter(hidden = true)
+          @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
           Pageable pageable) {
     if (userId != null && userId <= 0) {
       throw new InvalidSupportQueryException("userId must be positive");

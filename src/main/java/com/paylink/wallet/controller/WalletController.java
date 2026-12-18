@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -85,7 +86,8 @@ public class WalletController {
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
   public ResponseEntity<Page<LedgerEntryResponse>> getMyTransactions(
-      HttpServletRequest httpRequest, @PageableDefault(size = 20) Pageable pageable) {
+      HttpServletRequest httpRequest,
+      @ParameterObject @PageableDefault(size = 20) Pageable pageable) {
     CurrentUser caller = (CurrentUser) httpRequest.getAttribute(CurrentUser.REQUEST_ATTRIBUTE);
     return ResponseEntity.ok(walletQueryService.getMyHistory(caller, pageable));
   }
@@ -132,7 +134,7 @@ public class WalletController {
   public ResponseEntity<Page<LedgerEntryResponse>> getWalletTransactionsById(
       @Parameter(description = "Wallet ID", required = true) @PathVariable Integer walletId,
       HttpServletRequest httpRequest,
-      @PageableDefault(size = 20) Pageable pageable) {
+      @ParameterObject @PageableDefault(size = 20) Pageable pageable) {
     CurrentUser caller = (CurrentUser) httpRequest.getAttribute(CurrentUser.REQUEST_ATTRIBUTE);
     return ResponseEntity.ok(walletQueryService.getWalletHistory(walletId, caller, pageable));
   }

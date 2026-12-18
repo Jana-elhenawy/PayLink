@@ -32,6 +32,7 @@ public class RefundController {
   }
 
   @Operation(
+      operationId = "refundPayment",
       summary = "Refund a payment",
       description =
           "Releases the hold and refunds a failed payment. Requires SUPPORT or ADMIN role via X-Caller-Id.")
