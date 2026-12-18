@@ -5,12 +5,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.paylink.biller.callback.entity.CallbackEventEntity;
 import com.paylink.biller.callback.repository.CallbackEventRepository;
 import com.paylink.biller.config.BillerIntegrationProperties;
-import com.paylink.biller.contract.BillerCallbackEvent;
 import com.paylink.biller.contract.CallbackHandlingResult;
 import com.paylink.biller.exception.CallbackException;
 import com.paylink.biller.integration.http.SignatureUtil;
 import com.paylink.biller.integration.topupnet.TopUpNetAdapter;
 import com.paylink.payment.port.BillerPort.BillerOutcome;
+import com.paylink.payment.port.CallbackProcessingStatus;
+import com.paylink.payment.port.PaymentCallbackEvent;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
@@ -22,6 +23,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Authenticates, de-duplicates and normalizes TopUpNet callbacks.
@@ -55,6 +57,7 @@ public class TopUpNetCallbackService {
     this.stateLookup = stateLookup;
   }
 
+  @Transactional
   public CallbackHandlingResult handle(String providedSignature, byte[] rawPayload) {
     BillerIntegrationProperties.TopUpNet config = properties.getTopupnet();
     String secret = config.getCallbackSecret();
@@ -89,6 +92,7 @@ public class TopUpNetCallbackService {
 
     if (repository.existsByEventKey(eventKey)) {
       log.info("Ignoring duplicate TopUpNet callback event");
+      repository.findByEventKey(eventKey).ifPresent(this::republishIfRetryable);
       return CallbackHandlingResult.DUPLICATE;
     }
 
@@ -103,6 +107,7 @@ public class TopUpNetCallbackService {
           rawPayload,
           json,
           CallbackHandlingResult.IGNORED,
+          CallbackProcessingStatus.IGNORED,
           "CALLBACK_ACCEPTED_NO_STATE_CHANGE",
           false);
     }
@@ -116,6 +121,7 @@ public class TopUpNetCallbackService {
           rawPayload,
           json,
           CallbackHandlingResult.IGNORED,
+          CallbackProcessingStatus.IGNORED,
           "CALLBACK_STATUS_UNMAPPED",
           true);
     }
@@ -134,6 +140,7 @@ public class TopUpNetCallbackService {
             rawPayload,
             json,
             CallbackHandlingResult.IGNORED,
+            CallbackProcessingStatus.IGNORED,
             "PAYMENT_REFERENCE_UNKNOWN",
             true);
       }
@@ -147,6 +154,7 @@ public class TopUpNetCallbackService {
             rawPayload,
             json,
             CallbackHandlingResult.IGNORED,
+            CallbackProcessingStatus.IGNORED,
             "CALLBACK_CONFLICTS_WITH_FINAL_STATE",
             true);
       }
@@ -162,17 +170,19 @@ public class TopUpNetCallbackService {
             rawPayload,
             json,
             CallbackHandlingResult.PROCESSED,
+            CallbackProcessingStatus.PENDING,
             null,
             false);
     if (recorded == CallbackHandlingResult.PROCESSED) {
       eventPublisher.publishEvent(
-          new BillerCallbackEvent(
+          new PaymentCallbackEvent(
               eventKey,
               externalEventId,
               paymentReference,
               outcome,
               text(json, "errorCode"),
               text(json, "errorMessage"),
+              null,
               Instant.now()));
     }
     return recorded;
@@ -187,6 +197,7 @@ public class TopUpNetCallbackService {
       byte[] rawPayload,
       JsonNode json,
       CallbackHandlingResult result,
+      CallbackProcessingStatus processingStatus,
       String reasonCode,
       boolean conflict) {
     Instant now = Instant.now();
@@ -197,7 +208,7 @@ public class TopUpNetCallbackService {
     event.setPaymentReference(paymentReference);
     event.setProviderCode(TopUpNetAdapter.PROVIDER_CODE);
     event.setOutcome(outcome == null ? "UNMAPPED" : outcome.name());
-    event.setProcessingStatus(result.name());
+    event.setProcessingStatus(processingStatus.name());
     event.setPayloadHash(SignatureUtil.sha256Hex(rawPayload));
     event.setReasonCode(reasonCode != null ? reasonCode : text(json, "errorCode"));
     event.setConflictFlag(conflict);
@@ -207,9 +218,42 @@ public class TopUpNetCallbackService {
       writer.save(event);
     } catch (DataIntegrityViolationException ex) {
       log.info("Concurrent duplicate TopUpNet callback ignored");
+      repository.findByEventKey(eventKey).ifPresent(this::republishIfRetryable);
       return CallbackHandlingResult.DUPLICATE;
     }
     return result;
+  }
+
+  private void republishIfRetryable(CallbackEventEntity stored) {
+    CallbackProcessingStatus status;
+    try {
+      status = CallbackProcessingStatus.valueOf(stored.getProcessingStatus());
+    } catch (IllegalArgumentException | NullPointerException ex) {
+      return;
+    }
+    if (status != CallbackProcessingStatus.PENDING && status != CallbackProcessingStatus.FAILED) {
+      return;
+    }
+    BillerOutcome outcome;
+    try {
+      outcome = BillerOutcome.valueOf(stored.getOutcome());
+    } catch (IllegalArgumentException | NullPointerException ex) {
+      return;
+    }
+    if (outcome != BillerOutcome.CONFIRMED && outcome != BillerOutcome.REFUSED) {
+      return;
+    }
+    log.info("Republishing retryable callback {}", stored.getEventKey());
+    eventPublisher.publishEvent(
+        new PaymentCallbackEvent(
+            stored.getEventKey(),
+            stored.getExternalEventId(),
+            stored.getPaymentReference(),
+            outcome,
+            stored.getReasonCode(),
+            null,
+            null,
+            stored.getProcessedAt()));
   }
 
   private static BillerOutcome mapOutcome(

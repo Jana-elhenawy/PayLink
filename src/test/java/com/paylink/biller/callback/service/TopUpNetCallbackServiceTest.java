@@ -17,12 +17,13 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.paylink.biller.callback.entity.CallbackEventEntity;
 import com.paylink.biller.callback.repository.CallbackEventRepository;
 import com.paylink.biller.config.BillerIntegrationProperties;
-import com.paylink.biller.contract.BillerCallbackEvent;
 import com.paylink.biller.contract.CallbackHandlingResult;
 import com.paylink.biller.exception.CallbackException;
 import com.paylink.biller.integration.http.SignatureUtil;
 import com.paylink.biller.support.BillerTestFixtures;
 import com.paylink.payment.port.BillerPort.BillerOutcome;
+import com.paylink.payment.port.CallbackProcessingStatus;
+import com.paylink.payment.port.PaymentCallbackEvent;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -73,6 +74,17 @@ class TopUpNetCallbackServiceTest {
         BillerTestFixtures.CALLBACK_SECRET, payload.getBytes(StandardCharsets.UTF_8));
   }
 
+  private CallbackEventEntity storedEvent(String processingStatus, String outcome) {
+    CallbackEventEntity stored = new CallbackEventEntity();
+    stored.setEventKey("E:EVENT-1");
+    stored.setExternalEventId("EVENT-1");
+    stored.setPaymentReference("PAY-1");
+    stored.setOutcome(outcome);
+    stored.setProcessingStatus(processingStatus);
+    stored.setProcessedAt(java.time.Instant.parse("2026-01-01T00:00:00Z"));
+    return stored;
+  }
+
   @Test
   void validSuccessCallbackIsRecordedAndPublished() {
     String body = payload("PAY-1", "SUCCESS", "EVENT-1");
@@ -86,14 +98,15 @@ class TopUpNetCallbackServiceTest {
     assertEquals("E:EVENT-1", saved.getValue().getEventKey());
     assertEquals("PAY-1", saved.getValue().getPaymentReference());
     assertEquals("CONFIRMED", saved.getValue().getOutcome());
+    assertEquals(CallbackProcessingStatus.PENDING.name(), saved.getValue().getProcessingStatus());
     assertEquals(
         SignatureUtil.sha256Hex(body.getBytes(StandardCharsets.UTF_8)),
         saved.getValue().getPayloadHash());
     assertFalse(saved.getValue().isConflictFlag());
     assertFalse(body.contains(saved.getValue().getPayloadHash()));
 
-    ArgumentCaptor<BillerCallbackEvent> published =
-        ArgumentCaptor.forClass(BillerCallbackEvent.class);
+    ArgumentCaptor<PaymentCallbackEvent> published =
+        ArgumentCaptor.forClass(PaymentCallbackEvent.class);
     verify(eventPublisher).publishEvent(published.capture());
     assertEquals("PAY-1", published.getValue().paymentReference());
     assertEquals(BillerOutcome.CONFIRMED, published.getValue().outcome());
@@ -139,17 +152,54 @@ class TopUpNetCallbackServiceTest {
   }
 
   @Test
-  void concurrentDuplicateIsCaughtFromUniqueConstraint() {
+  void failedProcessingIsRepublishedOnProviderRetry() {
     String body = payload("PAY-1", "SUCCESS", "EVENT-1");
-    doThrow(new DataIntegrityViolationException("duplicate event key"))
-        .when(writer)
-        .save(any(CallbackEventEntity.class));
+    when(repository.existsByEventKey("E:EVENT-1")).thenReturn(true);
+    when(repository.findByEventKey("E:EVENT-1"))
+        .thenReturn(Optional.of(storedEvent(CallbackProcessingStatus.FAILED.name(), "CONFIRMED")));
 
     CallbackHandlingResult result =
         serviceWithoutLookup().handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
 
     assertEquals(CallbackHandlingResult.DUPLICATE, result);
+    ArgumentCaptor<PaymentCallbackEvent> published =
+        ArgumentCaptor.forClass(PaymentCallbackEvent.class);
+    verify(eventPublisher).publishEvent(published.capture());
+    assertEquals("E:EVENT-1", published.getValue().eventKey());
+    assertEquals(BillerOutcome.CONFIRMED, published.getValue().outcome());
+    assertEquals("PAY-1", published.getValue().paymentReference());
+  }
+
+  @Test
+  void appliedDuplicateIsNotRepublished() {
+    String body = payload("PAY-1", "SUCCESS", "EVENT-1");
+    when(repository.existsByEventKey("E:EVENT-1")).thenReturn(true);
+    when(repository.findByEventKey("E:EVENT-1"))
+        .thenReturn(Optional.of(storedEvent(CallbackProcessingStatus.APPLIED.name(), "CONFIRMED")));
+
+    assertEquals(
+        CallbackHandlingResult.DUPLICATE,
+        serviceWithoutLookup().handle(sign(body), body.getBytes(StandardCharsets.UTF_8)));
     verifyNoInteractions(eventPublisher);
+  }
+
+  @Test
+  void concurrentDuplicateIsCaughtFromUniqueConstraint() {
+    String body = payload("PAY-1", "SUCCESS", "EVENT-1");
+    doThrow(new DataIntegrityViolationException("duplicate event key"))
+        .when(writer)
+        .save(any(CallbackEventEntity.class));
+    when(repository.findByEventKey("E:EVENT-1"))
+        .thenReturn(Optional.of(storedEvent(CallbackProcessingStatus.PENDING.name(), "CONFIRMED")));
+
+    CallbackHandlingResult result =
+        serviceWithoutLookup().handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
+
+    assertEquals(CallbackHandlingResult.DUPLICATE, result);
+    ArgumentCaptor<PaymentCallbackEvent> published =
+        ArgumentCaptor.forClass(PaymentCallbackEvent.class);
+    verify(eventPublisher).publishEvent(published.capture());
+    assertEquals("E:EVENT-1", published.getValue().eventKey());
   }
 
   @Test
@@ -211,8 +261,8 @@ class TopUpNetCallbackServiceTest {
   @Test
   void failedCallbackMapsToRefusedAndPublishesEvent() {
     ArgumentCaptor<CallbackEventEntity> saved = ArgumentCaptor.forClass(CallbackEventEntity.class);
-    ArgumentCaptor<BillerCallbackEvent> published =
-        ArgumentCaptor.forClass(BillerCallbackEvent.class);
+    ArgumentCaptor<PaymentCallbackEvent> published =
+        ArgumentCaptor.forClass(PaymentCallbackEvent.class);
     when(repository.existsByEventKey("E:EVENT-FAILED")).thenReturn(false);
 
     String body = payload("PAY-2", "FAILED", "EVENT-FAILED");
@@ -223,6 +273,7 @@ class TopUpNetCallbackServiceTest {
     verify(writer).save(saved.capture());
     verify(eventPublisher).publishEvent(published.capture());
     assertEquals("REFUSED", saved.getValue().getOutcome());
+    assertEquals(CallbackProcessingStatus.PENDING.name(), saved.getValue().getProcessingStatus());
     assertEquals(BillerOutcome.REFUSED, published.getValue().outcome());
     assertEquals("PAY-2", published.getValue().paymentReference());
   }
@@ -242,7 +293,7 @@ class TopUpNetCallbackServiceTest {
     assertEquals(CallbackHandlingResult.DUPLICATE, second);
     verify(writer)
         .save(org.mockito.ArgumentMatchers.argThat(e -> expectedKey.equals(e.getEventKey())));
-    verify(eventPublisher).publishEvent(any(BillerCallbackEvent.class));
+    verify(eventPublisher).publishEvent(any(PaymentCallbackEvent.class));
   }
 
   @Test
