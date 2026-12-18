@@ -93,8 +93,14 @@ public class OpenApiConfig {
   public GroupedOpenApi billersApiGroup() {
     return GroupedOpenApi.builder()
         .group("Billers")
-        .pathsToMatch("/api/v1/billers/**", "/api/v1/admin/billers/**", "/mock/**")
+        .pathsToMatch("/api/v1/billers/**", "/api/v1/admin/billers/**")
+        .pathsToExclude("/api/v1/billers/callbacks/**")
         .build();
+  }
+
+  @Bean
+  public GroupedOpenApi mockBillersApiGroup() {
+    return GroupedOpenApi.builder().group("Mock Billers").pathsToMatch("/mock/**").build();
   }
 
   @Bean
@@ -117,11 +123,7 @@ public class OpenApiConfig {
   public GroupedOpenApi adminApiGroup() {
     return GroupedOpenApi.builder()
         .group("Admin")
-        .pathsToMatch(
-            "/api/admin/accounts/*/block",
-            "/api/admin/accounts/*/unblock",
-            "/api/admin/**",
-            "/api/v1/admin/**")
+        .pathsToMatch("/api/admin/accounts/*/block", "/api/admin/accounts/*/unblock")
         .build();
   }
 
@@ -129,7 +131,7 @@ public class OpenApiConfig {
   public GroupedOpenApi supportApiGroup() {
     return GroupedOpenApi.builder()
         .group("Support")
-        .pathsToMatch("/api/support/payments/**", "/api/support/**")
+        .pathsToMatch("/api/support/payments/**")
         .build();
   }
 

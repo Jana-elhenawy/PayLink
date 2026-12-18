@@ -56,6 +56,14 @@ public class PaymentController {
         description = "Invalid or malformed request",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
     @ApiResponse(
+        responseCode = "401",
+        description = "AUTHENTICATION_REQUIRED — missing or invalid X-Caller-Id",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "ACCESS_DENIED — caller role is not CUSTOMER or AGENT",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
         responseCode = "404",
         description = "Biller/service not found (when reported as not found)",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
@@ -84,6 +92,15 @@ public class PaymentController {
     @ApiResponse(
         responseCode = "400",
         description = "Invalid or malformed request / missing idempotency key",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "401",
+        description = "AUTHENTICATION_REQUIRED — missing or invalid X-Caller-Id",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description =
+            "ACCESS_DENIED — unauthorized role, cross-customer access, or agentId mismatch",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
     @ApiResponse(
         responseCode = "404",
@@ -138,6 +155,14 @@ public class PaymentController {
   @ApiResponses({
     @ApiResponse(responseCode = "200", description = "Payment found"),
     @ApiResponse(
+        responseCode = "401",
+        description = "AUTHENTICATION_REQUIRED — missing or invalid X-Caller-Id",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "ACCESS_DENIED — caller is not owner, assigned agent, or SUPPORT",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
         responseCode = "404",
         description = "Payment not found",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
@@ -158,6 +183,14 @@ public class PaymentController {
   @ApiResponses({
     @ApiResponse(responseCode = "200", description = "Payment found"),
     @ApiResponse(
+        responseCode = "401",
+        description = "AUTHENTICATION_REQUIRED — missing or invalid X-Caller-Id",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "ACCESS_DENIED — caller is not owner, assigned agent, or SUPPORT",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
         responseCode = "404",
         description = "Payment not found",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
@@ -177,6 +210,14 @@ public class PaymentController {
       description = "Returns payment status and transition history by numeric id.")
   @ApiResponses({
     @ApiResponse(responseCode = "200", description = "Payment found"),
+    @ApiResponse(
+        responseCode = "401",
+        description = "AUTHENTICATION_REQUIRED — missing or invalid X-Caller-Id",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "ACCESS_DENIED — caller is not owner, assigned agent, or SUPPORT",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
     @ApiResponse(
         responseCode = "404",
         description = "Payment not found",
@@ -201,6 +242,14 @@ public class PaymentController {
       description = "Returns payment status and transition history by payment reference.")
   @ApiResponses({
     @ApiResponse(responseCode = "200", description = "Payment found"),
+    @ApiResponse(
+        responseCode = "401",
+        description = "AUTHENTICATION_REQUIRED — missing or invalid X-Caller-Id",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "ACCESS_DENIED — caller is not owner, assigned agent, or SUPPORT",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
     @ApiResponse(
         responseCode = "404",
         description = "Payment not found",

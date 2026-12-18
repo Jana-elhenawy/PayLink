@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.context.annotation.Profile;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Profile("billers")
 @RequestMapping("/api/v1/billers/callbacks")
+@SecurityRequirements
 @Tag(
     name = "Provider Callbacks",
     description =
@@ -47,10 +49,10 @@ public class BillerCallbackController {
           "Accepts the raw JSON callback payload. The provider signature is read from the configured signature header. Available only with the billers Spring profile.")
   @Parameters({
     @Parameter(
-        name = "X-Signature",
+        name = "X-TopUpNet-Signature",
         in = ParameterIn.HEADER,
         description =
-            "Provider HMAC signature; header name is configurable and defaults to X-Signature",
+            "Provider HMAC-SHA256 signature (header name configurable via paylink.billers.topupnet.signature-header; defaults to X-TopUpNet-Signature)",
         required = true)
   })
   @ApiResponses({

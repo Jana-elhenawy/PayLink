@@ -51,6 +51,14 @@ public class BillerCatalogAdminController {
     @ApiResponse(
         responseCode = "400",
         description = "Request validation or processing error",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "401",
+        description = "AUTHENTICATION_REQUIRED — missing or invalid X-Caller-Id",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "ACCESS_DENIED — caller role is not ADMIN",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
   @PostMapping
@@ -67,6 +75,18 @@ public class BillerCatalogAdminController {
     @ApiResponse(
         responseCode = "400",
         description = "Request validation or processing error",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "401",
+        description = "AUTHENTICATION_REQUIRED — missing or invalid X-Caller-Id",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "ACCESS_DENIED — caller role is not ADMIN",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "404",
+        description = "BILLER_NOT_FOUND — billerCode not found",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
   @PutMapping("/{billerCode}")
@@ -84,6 +104,18 @@ public class BillerCatalogAdminController {
     @ApiResponse(
         responseCode = "400",
         description = "Request validation or processing error",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "401",
+        description = "AUTHENTICATION_REQUIRED — missing or invalid X-Caller-Id",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "ACCESS_DENIED — caller role is not ADMIN",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "404",
+        description = "BILLER_NOT_FOUND — billerCode not found",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
   @PostMapping("/{billerCode}/services")
@@ -102,6 +134,18 @@ public class BillerCatalogAdminController {
     @ApiResponse(
         responseCode = "400",
         description = "Request validation or processing error",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "401",
+        description = "AUTHENTICATION_REQUIRED — missing or invalid X-Caller-Id",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "ACCESS_DENIED — caller role is not ADMIN",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "404",
+        description = "SERVICE_NOT_FOUND — billerCode or serviceCode not found",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
   @PutMapping("/{billerCode}/services/{serviceCode}")
