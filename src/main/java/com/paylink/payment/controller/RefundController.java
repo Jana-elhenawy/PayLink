@@ -3,6 +3,12 @@ package com.paylink.payment.controller;
 import com.paylink.payment.dto.RefundRequest;
 import com.paylink.payment.dto.RefundResponse;
 import com.paylink.payment.refund.RefundService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -10,14 +16,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Thin REST boundary for refund orchestration.
- *
- * <p>Kept separate from {@code PaymentController} so the Part 1 API surface and its tests remain
- * untouched while both controllers share the {@code /api/v1/payments} base path.
- */
+/** Thin REST boundary for refund orchestration. */
 @RestController
 @RequestMapping("/api/v1/payments")
+@Tag(name = "Refunds", description = "Refund operations for failed payments.")
 public class RefundController {
 
   private final RefundService refundService;
@@ -26,6 +28,26 @@ public class RefundController {
     this.refundService = refundService;
   }
 
+  @Operation(
+      summary = "Refund a payment",
+      description = "Releases the hold and refunds a failed payment.")
+  @ApiResponses({
+    @ApiResponse(responseCode = "200", description = "Refund processed"),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Payment not found",
+        content =
+            @Content(
+                schema =
+                    @Schema(implementation = com.paylink.common.exception.ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "409",
+        description = "Payment is not refundable",
+        content =
+            @Content(
+                schema =
+                    @Schema(implementation = com.paylink.common.exception.ApiErrorResponse.class)))
+  })
   @PostMapping("/{id}/refund")
   public ResponseEntity<RefundResponse> refund(
       @PathVariable Integer id, @RequestBody(required = false) RefundRequest request) {

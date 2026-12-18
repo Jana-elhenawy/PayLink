@@ -22,6 +22,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Authenticates, de-duplicates and normalizes TopUpNet callbacks.
@@ -55,6 +56,7 @@ public class TopUpNetCallbackService {
     this.stateLookup = stateLookup;
   }
 
+  @Transactional
   public CallbackHandlingResult handle(String providedSignature, byte[] rawPayload) {
     BillerIntegrationProperties.TopUpNet config = properties.getTopupnet();
     String secret = config.getCallbackSecret();
