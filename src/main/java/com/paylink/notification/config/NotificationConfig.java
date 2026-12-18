@@ -1,13 +1,16 @@
 package com.paylink.notification.config;
 
+import com.paylink.notification.adapter.JdbcPaymentNotificationContextAdapter;
 import com.paylink.notification.port.PaymentNotificationContextPort;
 import com.paylink.notification.provider.UnavailablePaymentNotificationContextAdapter;
 import java.time.Clock;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /** Enables {@link NotificationProperties}, fallback ports, and scheduled notification retries. */
@@ -23,7 +26,12 @@ public class NotificationConfig {
 
   @Bean
   @ConditionalOnMissingBean(PaymentNotificationContextPort.class)
-  public PaymentNotificationContextPort fallbackPaymentNotificationContextPort() {
+  public PaymentNotificationContextPort paymentNotificationContextPort(
+      ObjectProvider<NamedParameterJdbcTemplate> jdbcTemplateProvider) {
+    NamedParameterJdbcTemplate jdbcTemplate = jdbcTemplateProvider.getIfAvailable();
+    if (jdbcTemplate != null) {
+      return new JdbcPaymentNotificationContextAdapter(jdbcTemplate);
+    }
     return new UnavailablePaymentNotificationContextAdapter();
   }
 

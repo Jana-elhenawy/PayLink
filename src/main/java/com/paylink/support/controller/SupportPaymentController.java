@@ -6,6 +6,7 @@ import com.paylink.common.security.RequireRole;
 import com.paylink.domain.account.AccountRole;
 import com.paylink.support.dto.SupportPaymentHistoryResponse;
 import com.paylink.support.dto.SupportPaymentSummaryDto;
+import com.paylink.support.exception.InvalidSupportQueryException;
 import com.paylink.support.service.SupportPaymentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -68,7 +69,7 @@ public class SupportPaymentController {
         description = "PAYMENT_NOT_FOUND — payment reference not found",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
-  @GetMapping("/{reference}")
+  @GetMapping({"/{reference}", "/{reference}/history"})
   public ResponseEntity<SupportPaymentHistoryResponse> getPaymentByReference(
       @Parameter(description = "Unique payment reference", required = true) @PathVariable
           String reference) {
@@ -108,8 +109,23 @@ public class SupportPaymentController {
           @RequestParam(required = false)
           @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
           Instant to,
+      @RequestParam(required = false) Integer page,
+      @RequestParam(required = false) Integer size,
       @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
           Pageable pageable) {
+    if (userId != null && userId <= 0) {
+      throw new InvalidSupportQueryException("userId must be positive");
+    }
+    if (from != null && to != null && from.isAfter(to)) {
+      throw new InvalidSupportQueryException("'from' must not be after 'to'");
+    }
+    if (page != null && page < 0) {
+      throw new InvalidSupportQueryException("page must be >= 0");
+    }
+    if (size != null && (size < 1 || size > 100)) {
+      throw new InvalidSupportQueryException("size must be between 1 and 100");
+    }
+
     return ResponseEntity.ok(
         supportPaymentService.searchPayments(status, userId, from, to, pageable));
   }

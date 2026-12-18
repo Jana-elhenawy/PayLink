@@ -1,11 +1,21 @@
 package com.paylink;
 
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.paylink.admin.adapter.JdbcVelocityBlockClearAdapter;
+import com.paylink.admin.port.VelocityBlockClearPort;
+import com.paylink.notification.adapter.JdbcPaymentNotificationContextAdapter;
+import com.paylink.notification.port.PaymentNotificationContextPort;
+import com.paylink.support.adapter.JdbcSupportBillerHistoryAdapter;
+import com.paylink.support.adapter.JdbcSupportPaymentLookupAdapter;
+import com.paylink.support.port.SupportBillerHistoryPort;
+import com.paylink.support.port.SupportPaymentLookupPort;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -50,9 +60,18 @@ class PayLinkApplicationTests {
     }
   }
 
+  @Autowired private SupportPaymentLookupPort supportPaymentLookupPort;
+  @Autowired private SupportBillerHistoryPort supportBillerHistoryPort;
+  @Autowired private PaymentNotificationContextPort paymentNotificationContextPort;
+  @Autowired private VelocityBlockClearPort velocityBlockClearPort;
+
   @Test
   void contextLoadsAndFlywayMigrationsValidateSchema() {
     // If the Spring context starts, Flyway migrations ran and Hibernate validated schema.
     assertTrue(true);
+    assertInstanceOf(JdbcSupportPaymentLookupAdapter.class, supportPaymentLookupPort);
+    assertInstanceOf(JdbcSupportBillerHistoryAdapter.class, supportBillerHistoryPort);
+    assertInstanceOf(JdbcPaymentNotificationContextAdapter.class, paymentNotificationContextPort);
+    assertInstanceOf(JdbcVelocityBlockClearAdapter.class, velocityBlockClearPort);
   }
 }

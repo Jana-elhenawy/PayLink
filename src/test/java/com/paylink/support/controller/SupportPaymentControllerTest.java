@@ -206,6 +206,47 @@ class SupportPaymentControllerTest {
             any());
   }
 
+  @Test
+  void returns400ForInvalidSearchParameters() throws Exception {
+    UserAccount support = mockAccount(30, AccountRole.SUPPORT);
+    when(callerAccountRepository.findById(30)).thenReturn(Optional.of(support));
+
+    mockMvc
+        .perform(
+            get("/api/support/payments")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, "30")
+                .param("userId", "-1"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+
+    mockMvc
+        .perform(
+            get("/api/support/payments")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, "30")
+                .param("from", "2026-12-16T00:00:00Z")
+                .param("to", "2026-12-15T00:00:00Z"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+
+    mockMvc
+        .perform(
+            get("/api/support/payments")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, "30")
+                .param("page", "-1"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+
+    mockMvc
+        .perform(
+            get("/api/support/payments")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, "30")
+                .param("size", "101"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+
+    verifyNoInteractions(supportPaymentService);
+  }
+
   private static UserAccount mockAccount(Integer id, AccountRole role) {
     UserAccount account = mock(UserAccount.class);
     when(account.getId()).thenReturn(id);
