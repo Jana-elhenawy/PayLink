@@ -348,7 +348,19 @@ class TopUpNetCallbackServiceTest {
   @Test
   void callbackWithoutEventIdUsesHashFallbackAndDuplicateIsIgnored() {
     String payload = "{\"paymentReference\":\"PAY-1\",\"status\":\"SUCCESS\"}";
-    String expectedKey = "H:" + SignatureUtil.sha256Hex(payload.getBytes(StandardCharsets.UTF_8));
+    String payloadHash = SignatureUtil.sha256Hex(payload.getBytes(StandardCharsets.UTF_8));
+    String expectedKey = "H:" + payloadHash;
+    when(repository.findByEventKey(expectedKey))
+        .thenReturn(
+            Optional.empty(),
+            Optional.of(
+                storedEvent(
+                    CallbackProcessingStatus.PENDING.name(),
+                    "CONFIRMED",
+                    expectedKey,
+                    null,
+                    "PAY-1",
+                    payloadHash)));
 
     CallbackHandlingResult first =
         serviceWithoutLookup().handle(sign(payload), payload.getBytes(StandardCharsets.UTF_8));
