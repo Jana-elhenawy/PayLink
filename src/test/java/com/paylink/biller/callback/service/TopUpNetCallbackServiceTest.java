@@ -346,7 +346,7 @@ class TopUpNetCallbackServiceTest {
   }
 
   @Test
-  void callbackWithoutEventIdUsesHashFallbackAndDuplicateIsIgnored() {
+  void callbackWithoutEventIdUsesHashFallbackAndRepublishesPendingDuplicate() {
     String payload = "{\"paymentReference\":\"PAY-1\",\"status\":\"SUCCESS\"}";
     String payloadHash = SignatureUtil.sha256Hex(payload.getBytes(StandardCharsets.UTF_8));
     String expectedKey = "H:" + payloadHash;
@@ -371,7 +371,9 @@ class TopUpNetCallbackServiceTest {
     assertEquals(CallbackHandlingResult.DUPLICATE, second);
     verify(writer)
         .save(org.mockito.ArgumentMatchers.argThat(e -> expectedKey.equals(e.getEventKey())));
-    verify(eventPublisher).publishEvent(any(PaymentCallbackEvent.class));
+    // The duplicate is retryable because the stored callback is still PENDING.
+    verify(eventPublisher, org.mockito.Mockito.times(2))
+        .publishEvent(any(PaymentCallbackEvent.class));
   }
 
   @Test
