@@ -15,6 +15,11 @@ public class IdempotencyException extends PayLinkException {
         "IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key header is required", HttpStatus.BAD_REQUEST);
   }
 
+  public static IdempotencyException operationIdRequired() {
+    return new IdempotencyException(
+        "OPERATION_ID_REQUIRED", "operationId is required", HttpStatus.BAD_REQUEST);
+  }
+
   public static IdempotencyException payloadMismatch() {
     return new IdempotencyException(
         "IDEMPOTENCY_CONFLICT",
