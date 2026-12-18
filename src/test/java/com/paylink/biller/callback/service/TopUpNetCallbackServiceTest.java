@@ -74,15 +74,26 @@ class TopUpNetCallbackServiceTest {
         BillerTestFixtures.CALLBACK_SECRET, payload.getBytes(StandardCharsets.UTF_8));
   }
 
-  private CallbackEventEntity storedEvent(String processingStatus, String outcome) {
+  private CallbackEventEntity storedEvent(
+      String processingStatus,
+      String outcome,
+      String eventKey,
+      String externalEventId,
+      String paymentReference,
+      String payloadHash) {
     CallbackEventEntity stored = new CallbackEventEntity();
-    stored.setEventKey("E:EVENT-1");
-    stored.setExternalEventId("EVENT-1");
-    stored.setPaymentReference("PAY-1");
+    stored.setEventKey(eventKey);
+    stored.setExternalEventId(externalEventId);
+    stored.setPaymentReference(paymentReference);
     stored.setOutcome(outcome);
     stored.setProcessingStatus(processingStatus);
+    stored.setPayloadHash(payloadHash);
     stored.setProcessedAt(java.time.Instant.parse("2026-01-01T00:00:00Z"));
     return stored;
+  }
+
+  private String payloadHash(String body) {
+    return SignatureUtil.sha256Hex(body.getBytes(StandardCharsets.UTF_8));
   }
 
   @Test
@@ -141,7 +152,16 @@ class TopUpNetCallbackServiceTest {
   @Test
   void repeatedEventKeyIsIgnoredAsDuplicate() {
     String body = payload("PAY-1", "SUCCESS", "EVENT-1");
-    when(repository.existsByEventKey("E:EVENT-1")).thenReturn(true);
+    when(repository.findByEventKey("E:EVENT-1"))
+        .thenReturn(
+            Optional.of(
+                storedEvent(
+                    CallbackProcessingStatus.APPLIED.name(),
+                    "CONFIRMED",
+                    "E:EVENT-1",
+                    "EVENT-1",
+                    "PAY-1",
+                    payloadHash(body))));
 
     CallbackHandlingResult result =
         serviceWithoutLookup().handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
@@ -154,9 +174,16 @@ class TopUpNetCallbackServiceTest {
   @Test
   void failedProcessingIsRepublishedOnProviderRetry() {
     String body = payload("PAY-1", "SUCCESS", "EVENT-1");
-    when(repository.existsByEventKey("E:EVENT-1")).thenReturn(true);
     when(repository.findByEventKey("E:EVENT-1"))
-        .thenReturn(Optional.of(storedEvent(CallbackProcessingStatus.FAILED.name(), "CONFIRMED")));
+        .thenReturn(
+            Optional.of(
+                storedEvent(
+                    CallbackProcessingStatus.FAILED.name(),
+                    "CONFIRMED",
+                    "E:EVENT-1",
+                    "EVENT-1",
+                    "PAY-1",
+                    payloadHash(body))));
 
     CallbackHandlingResult result =
         serviceWithoutLookup().handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
@@ -173,9 +200,16 @@ class TopUpNetCallbackServiceTest {
   @Test
   void appliedDuplicateIsNotRepublished() {
     String body = payload("PAY-1", "SUCCESS", "EVENT-1");
-    when(repository.existsByEventKey("E:EVENT-1")).thenReturn(true);
     when(repository.findByEventKey("E:EVENT-1"))
-        .thenReturn(Optional.of(storedEvent(CallbackProcessingStatus.APPLIED.name(), "CONFIRMED")));
+        .thenReturn(
+            Optional.of(
+                storedEvent(
+                    CallbackProcessingStatus.APPLIED.name(),
+                    "CONFIRMED",
+                    "E:EVENT-1",
+                    "EVENT-1",
+                    "PAY-1",
+                    payloadHash(body))));
 
     assertEquals(
         CallbackHandlingResult.DUPLICATE,
@@ -190,7 +224,15 @@ class TopUpNetCallbackServiceTest {
         .when(writer)
         .save(any(CallbackEventEntity.class));
     when(repository.findByEventKey("E:EVENT-1"))
-        .thenReturn(Optional.of(storedEvent(CallbackProcessingStatus.PENDING.name(), "CONFIRMED")));
+        .thenReturn(
+            Optional.of(
+                storedEvent(
+                    CallbackProcessingStatus.PENDING.name(),
+                    "CONFIRMED",
+                    "E:EVENT-1",
+                    "EVENT-1",
+                    "PAY-1",
+                    payloadHash(body))));
 
     CallbackHandlingResult result =
         serviceWithoutLookup().handle(sign(body), body.getBytes(StandardCharsets.UTF_8));
@@ -200,6 +242,32 @@ class TopUpNetCallbackServiceTest {
         ArgumentCaptor.forClass(PaymentCallbackEvent.class);
     verify(eventPublisher).publishEvent(published.capture());
     assertEquals("E:EVENT-1", published.getValue().eventKey());
+  }
+
+  @Test
+  void reusedEventIdWithDifferentPayloadIsMarkedAsConflict() {
+    String original = payload("PAY-1", "SUCCESS", "EVENT-1");
+    String conflicting = payload("PAY-2", "SUCCESS", "EVENT-1");
+    CallbackEventEntity stored =
+        storedEvent(
+            CallbackProcessingStatus.APPLIED.name(),
+            "CONFIRMED",
+            "E:EVENT-1",
+            "EVENT-1",
+            "PAY-1",
+            payloadHash(original));
+    when(repository.findByEventKey("E:EVENT-1")).thenReturn(Optional.of(stored));
+
+    CallbackHandlingResult result =
+        serviceWithoutLookup()
+            .handle(sign(conflicting), conflicting.getBytes(StandardCharsets.UTF_8));
+
+    assertEquals(CallbackHandlingResult.DUPLICATE, result);
+    verify(repository).save(stored);
+    assertTrue(stored.isConflictFlag());
+    assertEquals("EVENT_ID_PAYLOAD_CONFLICT", stored.getReasonCode());
+    verifyNoInteractions(eventPublisher);
+    verify(writer, never()).save(any());
   }
 
   @Test
@@ -263,7 +331,6 @@ class TopUpNetCallbackServiceTest {
     ArgumentCaptor<CallbackEventEntity> saved = ArgumentCaptor.forClass(CallbackEventEntity.class);
     ArgumentCaptor<PaymentCallbackEvent> published =
         ArgumentCaptor.forClass(PaymentCallbackEvent.class);
-    when(repository.existsByEventKey("E:EVENT-FAILED")).thenReturn(false);
 
     String body = payload("PAY-2", "FAILED", "EVENT-FAILED");
     CallbackHandlingResult result =
@@ -282,7 +349,6 @@ class TopUpNetCallbackServiceTest {
   void callbackWithoutEventIdUsesHashFallbackAndDuplicateIsIgnored() {
     String payload = "{\"paymentReference\":\"PAY-1\",\"status\":\"SUCCESS\"}";
     String expectedKey = "H:" + SignatureUtil.sha256Hex(payload.getBytes(StandardCharsets.UTF_8));
-    when(repository.existsByEventKey(expectedKey)).thenReturn(false, true);
 
     CallbackHandlingResult first =
         serviceWithoutLookup().handle(sign(payload), payload.getBytes(StandardCharsets.UTF_8));
