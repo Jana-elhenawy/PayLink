@@ -104,6 +104,7 @@ public class JdbcSupportPaymentLookupAdapter implements SupportPaymentLookupPort
   @Override
   public Page<SupportPaymentSummaryDto> search(
       String status, Integer userId, Instant from, Instant to, Pageable pageable) {
+    Pageable effectivePageable = pageable != null ? pageable : Pageable.unpaged();
     StringBuilder whereClause = new StringBuilder(" WHERE 1 = 1");
     MapSqlParameterSource params = new MapSqlParameterSource();
 
@@ -124,14 +125,14 @@ public class JdbcSupportPaymentLookupAdapter implements SupportPaymentLookupPort
       params.addValue("to", LocalDateTime.ofInstant(to, ZoneOffset.UTC), Types.TIMESTAMP);
     }
 
-    String orderByClause = buildOrderByClause(pageable);
+    String orderByClause = buildOrderByClause(effectivePageable);
 
     String countSql = "SELECT COUNT(*) FROM dbo.payments" + whereClause;
     Long totalCount = jdbcTemplate.queryForObject(countSql, params, Long.class);
     long total = totalCount != null ? totalCount : 0L;
 
     if (total == 0L) {
-      return new PageImpl<>(List.of(), pageable, 0L);
+      return new PageImpl<>(List.of(), effectivePageable, 0L);
     }
 
     StringBuilder selectSql =
@@ -144,16 +145,16 @@ public class JdbcSupportPaymentLookupAdapter implements SupportPaymentLookupPort
             .append(whereClause)
             .append(orderByClause);
 
-    if (pageable != null && pageable.isPaged()) {
+    if (effectivePageable.isPaged()) {
       selectSql.append(" OFFSET :offset ROWS FETCH NEXT :pageSize ROWS ONLY");
-      params.addValue("offset", pageable.getOffset());
-      params.addValue("pageSize", pageable.getPageSize());
+      params.addValue("offset", effectivePageable.getOffset());
+      params.addValue("pageSize", effectivePageable.getPageSize());
     }
 
     List<SupportPaymentSummaryDto> content =
         jdbcTemplate.query(selectSql.toString(), params, (rs, rowNum) -> mapSummary(rs));
 
-    return new PageImpl<>(content, pageable, total);
+    return new PageImpl<>(content, effectivePageable, total);
   }
 
   private List<SupportStateTransitionDto> loadTransitions(Integer paymentId) {

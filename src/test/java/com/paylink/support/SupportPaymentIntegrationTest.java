@@ -290,6 +290,30 @@ class SupportPaymentIntegrationTest {
         .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
   }
 
+  @Test
+  void searchHandlesNullPageableSafely() {
+    Page<SupportPaymentSummaryDto> empty =
+        paymentLookupAdapter.search("COMPLETED", 99999, null, null, null);
+    assertTrue(empty.isEmpty());
+    assertEquals(0L, empty.getTotalElements());
+
+    insertPayment(
+        "PAY-NULL-PAGE-1",
+        404,
+        "COMPLETED",
+        new BigDecimal("60.00"),
+        Instant.now(),
+        0,
+        null,
+        null,
+        null);
+
+    Page<SupportPaymentSummaryDto> results =
+        paymentLookupAdapter.search("COMPLETED", 404, null, null, null);
+    assertEquals(1L, results.getTotalElements());
+    assertEquals("PAY-NULL-PAGE-1", results.getContent().getFirst().paymentReference());
+  }
+
   private Integer insertPayment(
       String reference,
       int userId,
