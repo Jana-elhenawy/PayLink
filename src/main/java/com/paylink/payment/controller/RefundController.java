@@ -33,9 +33,24 @@ public class RefundController {
 
   @Operation(
       summary = "Refund a payment",
-      description = "Releases the hold and refunds a failed payment.")
+      description =
+          "Releases the hold and refunds a failed payment. Requires SUPPORT or ADMIN role via X-Caller-Id.")
   @ApiResponses({
     @ApiResponse(responseCode = "200", description = "Refund processed"),
+    @ApiResponse(
+        responseCode = "401",
+        description = "AUTHENTICATION_REQUIRED — missing or invalid X-Caller-Id",
+        content =
+            @Content(
+                schema =
+                    @Schema(implementation = com.paylink.common.exception.ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "ACCESS_DENIED — caller role is not SUPPORT or ADMIN",
+        content =
+            @Content(
+                schema =
+                    @Schema(implementation = com.paylink.common.exception.ApiErrorResponse.class))),
     @ApiResponse(
         responseCode = "404",
         description = "Payment not found",

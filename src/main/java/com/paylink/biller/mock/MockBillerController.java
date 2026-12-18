@@ -7,6 +7,7 @@ import com.paylink.biller.config.BillerIntegrationProperties;
 import com.paylink.biller.integration.http.SignatureUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -32,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/mock")
 @Profile("mock-billers")
+@SecurityRequirements
 @Tag(
     name = "Mock Billers",
     description =
