@@ -38,7 +38,8 @@ class BillerCatalogAdminControllerTest {
   @Test
   void returns401ForUnauthenticatedRequestsToEveryAdminEndpoint() throws Exception {
     mockMvc
-        .perform(post("/api/v1/admin/billers").contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .perform(
+            post("/api/v1/admin/billers").contentType(MediaType.APPLICATION_JSON).content("{}"))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
 
