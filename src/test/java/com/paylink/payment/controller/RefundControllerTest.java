@@ -3,12 +3,19 @@ package com.paylink.payment.controller;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.paylink.common.exception.GlobalExceptionHandler;
+import com.paylink.common.security.CallerAccountRepository;
+import com.paylink.common.security.HeaderCurrentUserProvider;
+import com.paylink.common.security.SecurityWebConfig;
+import com.paylink.domain.account.AccountRole;
+import com.paylink.domain.account.UserAccount;
 import com.paylink.payment.dto.RefundResponse;
 import com.paylink.payment.exception.InvalidPaymentStateTransitionException;
 import com.paylink.payment.exception.PaymentNotFoundException;
@@ -16,8 +23,12 @@ import com.paylink.payment.model.PaymentStatus;
 import com.paylink.payment.refund.RefundService;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -25,14 +36,29 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** TDD Red Phase: POST /api/v1/payments/{id}/refund contract and 409 mapping. */
+/** TDD Red Phase: POST /api/v1/payments/{id}/refund contract, 409 mapping, and role guard. */
 @WebMvcTest(RefundController.class)
-@Import(GlobalExceptionHandler.class)
+@Import({GlobalExceptionHandler.class, SecurityWebConfig.class})
 class RefundControllerTest {
+
+  private static final int SUPPORT_USER_ID = 30;
 
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private RefundService refundService;
+  @MockitoBean private CallerAccountRepository callerAccountRepository;
+
+  @BeforeEach
+  void setUpSupportCaller() {
+    mockCaller(SUPPORT_USER_ID, AccountRole.SUPPORT);
+  }
+
+  private void mockCaller(int id, AccountRole role) {
+    UserAccount caller = mock(UserAccount.class);
+    when(caller.getId()).thenReturn(id);
+    when(caller.getAccountRole()).thenReturn(role);
+    when(callerAccountRepository.findById(id)).thenReturn(Optional.of(caller));
+  }
 
   @Test
   @DisplayName("POST /api/v1/payments/{id}/refund returns the refunded payment")
@@ -50,6 +76,7 @@ class RefundControllerTest {
     mockMvc
         .perform(
             post("/api/v1/payments/701/refund")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, SUPPORT_USER_ID)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
@@ -74,6 +101,7 @@ class RefundControllerTest {
     mockMvc
         .perform(
             post("/api/v1/payments/703/refund")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, SUPPORT_USER_ID)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
         .andExpect(status().isConflict())
@@ -92,6 +120,7 @@ class RefundControllerTest {
     mockMvc
         .perform(
             post("/api/v1/payments/704/refund")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, SUPPORT_USER_ID)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"reason\": \"not allowed\"}"))
         .andExpect(status().isConflict())
@@ -114,6 +143,7 @@ class RefundControllerTest {
     mockMvc
         .perform(
             post("/api/v1/payments/706/refund")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, SUPPORT_USER_ID)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
         .andExpect(status().isOk())
@@ -129,9 +159,41 @@ class RefundControllerTest {
     mockMvc
         .perform(
             post("/api/v1/payments/999/refund")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, SUPPORT_USER_ID)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("PAYMENT_NOT_FOUND"));
+  }
+
+  @Test
+  @DisplayName("Unauthenticated refund request returns 401 AUTHENTICATION_REQUIRED")
+  void shouldRejectUnauthenticatedRefund() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/v1/payments/701/refund")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
+    verifyNoInteractions(refundService);
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = AccountRole.class,
+      names = {"CUSTOMER", "AGENT", "FINANCE"})
+  @DisplayName("Unauthorized roles cannot refund payments (403 ACCESS_DENIED)")
+  void shouldRejectUnauthorizedRoles(AccountRole role) throws Exception {
+    mockCaller(99, role);
+    mockMvc
+        .perform(
+            post("/api/v1/payments/701/refund")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, 99)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+    verifyNoInteractions(refundService);
   }
 }

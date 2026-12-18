@@ -69,7 +69,31 @@ class OpenApiDocumentationTest {
         .perform(get("/v3/api-docs/Top-ups"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.paths['/api/wallets/me/top-ups/card'].post").exists())
-        .andExpect(jsonPath("$.paths['/api/agent/top-ups/cash'].post").exists());
+        .andExpect(jsonPath("$.paths['/api/agent/top-ups/cash'].post").exists())
+        .andExpect(jsonPath("$.paths['/api/v1/payments']").doesNotExist());
+
+    mockMvc
+        .perform(get("/v3/api-docs/Payments"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.paths['/api/v1/payments'].post").exists())
+        .andExpect(jsonPath("$.paths['/api/v1/payments/inquiries'].post").exists())
+        .andExpect(jsonPath("$.paths['/api/v1/payments/{id}/refund']").doesNotExist());
+
+    mockMvc
+        .perform(get("/v3/api-docs/Refunds"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.paths['/api/v1/payments/{id}/refund'].post").exists());
+
+    mockMvc
+        .perform(get("/v3/api-docs/Billers"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.paths['/api/v1/billers'].get").exists())
+        .andExpect(jsonPath("$.paths['/api/v1/admin/billers'].post").exists());
+
+    mockMvc
+        .perform(get("/v3/api-docs/Reconciliations"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.paths['/api/v1/reconciliations/run'].post").exists());
 
     mockMvc
         .perform(get("/v3/api-docs/Audit"))

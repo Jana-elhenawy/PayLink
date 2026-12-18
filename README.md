@@ -95,7 +95,7 @@ PayLink uses a server-resolved role guard (`RoleAuthorizationInterceptor` + `@Re
 
 - **Swagger UI:** `http://localhost:8080/swagger-ui/index.html`
 - **OpenAPI JSON:** `http://localhost:8080/v3/api-docs`
-- **Module Groups:** `Accounts`, `Wallets`, `Top-ups`, `Audit`, `Admin`, `Support`, `Notifications`
+- **Module Groups:** `Accounts`, `Wallets`, `Top-ups`, `Payments`, `Refunds`, `Billers`, `Reconciliations`, `Audit`, `Admin`, `Support`, `Notifications`, `Provider Callbacks`, `All REST APIs`
 - **API Contracts:** See [docs/api/audit-notification-support-admin.md](docs/api/audit-notification-support-admin.md)
 
 ---
@@ -183,5 +183,4 @@ Never commit `.env` or real credentials.
 ## 13. Known Limitations & Coordination Notes
 
 - Authentication currently uses the temporary `X-Caller-Id` header guard (`ADR-003`) pending a full JWT/token login flow.
-- Payment (`PaymentController`), Refund (`RefundController`), Reconciliation (`ReconciliationController`), and public Biller Catalog (`BillerCatalogController`) endpoints currently do not declare `@RequireRole` annotations (unlike `Accounts`, `Wallets`, `Top-ups`, `Admin`, `Support`, `Audit`, and `BillerCatalogAdminController`); coordinate role-guard additions with Mazen and Amgad before production exposure.
-- Real biller adapters and local mock billers (`/mock/electroco/**`, `/mock/aquaco/soap`, `/mock/topupnet/**`) are active only when `SPRING_PROFILES_ACTIVE` includes `billers` (and `mock-billers` for local mocks).
+- Biller adapters and local mock billers (`/mock/electroco/**`, `/mock/aquaco/soap`, `/mock/topupnet/**`) are enabled by default in `docker-compose.yml` (`SPRING_PROFILES_ACTIVE=billers,mock-billers`). When running locally via `mvn spring-boot:run`, pass `-Dspring-boot.run.profiles=billers,mock-billers` (or set `SPRING_PROFILES_ACTIVE=billers,mock-billers`) to activate them.

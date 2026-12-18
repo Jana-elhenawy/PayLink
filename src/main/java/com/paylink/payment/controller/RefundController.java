@@ -1,5 +1,7 @@
 package com.paylink.payment.controller;
 
+import com.paylink.common.security.RequireRole;
+import com.paylink.domain.account.AccountRole;
 import com.paylink.payment.dto.RefundRequest;
 import com.paylink.payment.dto.RefundResponse;
 import com.paylink.payment.refund.RefundService;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Thin REST boundary for refund orchestration. */
 @RestController
+@RequireRole({AccountRole.SUPPORT, AccountRole.ADMIN})
 @RequestMapping("/api/v1/payments")
 @Tag(name = "Refunds", description = "Refund operations for failed payments.")
 public class RefundController {

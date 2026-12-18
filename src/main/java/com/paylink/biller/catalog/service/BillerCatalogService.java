@@ -182,7 +182,6 @@ public class BillerCatalogService {
     service.setInquirySupported(request.inquirySupported());
     service.setCreatedAt(now);
     service.setUpdatedAt(now);
-    biller.getServices().add(service);
     return toServiceResponse(serviceRepository.save(service));
   }
 
