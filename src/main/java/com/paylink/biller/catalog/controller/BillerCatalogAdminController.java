@@ -8,6 +8,8 @@ import com.paylink.biller.catalog.dto.UpdateBillerRequest;
 import com.paylink.biller.catalog.dto.UpdateServiceRequest;
 import com.paylink.biller.catalog.service.BillerCatalogService;
 import com.paylink.common.exception.ApiErrorResponse;
+import com.paylink.common.security.RequireRole;
+import com.paylink.domain.account.AccountRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -25,18 +27,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Administrative catalog API.
- *
- * <p>Authorization is intentionally not enforced here because PayLink has no security module yet.
- * Shrouk's admin module must protect these paths when it is integrated (AC-06.6).
- */
+/** Administrative catalog API restricted to ADMIN accounts. */
 @RestController
+@RequireRole({AccountRole.ADMIN})
 @RequestMapping("/api/v1/admin/billers")
 @Tag(
     name = "Biller Catalog Administration",
     description =
-        "Create and update billers and services. These routes currently have no role authorization annotation.")
+        "Create and update billers and services. Access is restricted to ADMIN accounts.")
 public class BillerCatalogAdminController {
 
   private final BillerCatalogService catalogService;
