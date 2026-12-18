@@ -34,6 +34,7 @@ public class ReconciliationController {
   }
 
   @Operation(
+      operationId = "runReconciliation",
       summary = "Run reconciliation",
       description =
           "Compares a biller settlement report against PayLink payment records and persists any discrepancies. Requires ADMIN role.")
@@ -53,7 +54,9 @@ public class ReconciliationController {
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
   @PostMapping("/run")
-  public ResponseEntity<ReconciliationRunResponse> run(@RequestBody BillerSettlementReport report) {
+  public ResponseEntity<ReconciliationRunResponse> run(
+      @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true) @RequestBody
+          BillerSettlementReport report) {
     return ResponseEntity.ok(reconciliationService.runReconciliation(report));
   }
 }

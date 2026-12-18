@@ -33,6 +33,7 @@ public class BillerCatalogController {
   }
 
   @Operation(
+      operationId = "listActiveBillers",
       summary = "List active billers",
       description =
           "Returns billers currently available for payment. Requires CUSTOMER or AGENT role via X-Caller-Id.")
@@ -53,6 +54,7 @@ public class BillerCatalogController {
   }
 
   @Operation(
+      operationId = "getActiveBiller",
       summary = "Get active biller",
       description =
           "Returns an active biller by its code. Requires CUSTOMER or AGENT role via X-Caller-Id.")
@@ -78,6 +80,7 @@ public class BillerCatalogController {
   }
 
   @Operation(
+      operationId = "getActiveBillerService",
       summary = "Get active biller service",
       description =
           "Returns an active service for a biller. Requires CUSTOMER or AGENT role via X-Caller-Id.")

@@ -270,5 +270,110 @@ class OpenApiDocumentationTest {
             "ReconciliationRunResponse")) {
       assertTrue(schemas.has(schema), "Missing OpenAPI schema: " + schema);
     }
+
+    // Verify improved operationIds
+    assertEquals(
+        "runReconciliation",
+        paths.path("/api/v1/reconciliations/run").path("post").path("operationId").asText());
+    assertEquals(
+        "refundPayment",
+        paths.path("/api/v1/payments/{id}/refund").path("post").path("operationId").asText());
+    assertEquals(
+        "listActiveBillers",
+        paths.path("/api/v1/billers").path("get").path("operationId").asText());
+    assertEquals(
+        "getActiveBiller",
+        paths.path("/api/v1/billers/{billerCode}").path("get").path("operationId").asText());
+    assertEquals(
+        "getActiveBillerService",
+        paths
+            .path("/api/v1/billers/{billerCode}/services/{serviceCode}")
+            .path("get")
+            .path("operationId")
+            .asText());
+
+    // Verify requestBody.required accuracy
+    assertTrue(
+        paths
+            .path("/api/accounts/register")
+            .path("post")
+            .path("requestBody")
+            .path("required")
+            .asBoolean());
+    assertTrue(
+        paths
+            .path("/api/wallets/me/top-ups/card")
+            .path("post")
+            .path("requestBody")
+            .path("required")
+            .asBoolean());
+    assertTrue(
+        paths
+            .path("/api/agent/top-ups/cash")
+            .path("post")
+            .path("requestBody")
+            .path("required")
+            .asBoolean());
+    assertTrue(
+        paths
+            .path("/api/v1/reconciliations/run")
+            .path("post")
+            .path("requestBody")
+            .path("required")
+            .asBoolean());
+    assertFalse(
+        paths
+            .path("/api/v1/payments/{id}/refund")
+            .path("post")
+            .path("requestBody")
+            .path("required")
+            .asBoolean());
+
+    // Verify Pageable deduplication on /api/audit and /api/support/payments
+    for (String pagedPath : Set.of("/api/audit", "/api/support/payments")) {
+      Set<String> paramNames = new HashSet<>();
+      for (JsonNode param : paths.path(pagedPath).path("get").path("parameters")) {
+        paramNames.add(param.path("name").asText());
+      }
+      assertTrue(paramNames.contains("page"), pagedPath + " must expose page parameter");
+      assertTrue(paramNames.contains("size"), pagedPath + " must expose size parameter");
+      assertFalse(
+          paramNames.contains("pageable"),
+          pagedPath + " must not expose duplicate pageable parameter");
+    }
+
+    // Verify DTO required fields match Java validation
+    assertRequiredFields(
+        schemas.path("CreateBillerRequest"),
+        Set.of("billerCode", "billerName", "billerType", "providerCode"));
+    assertRequiredFields(
+        schemas.path("CreateServiceRequest"),
+        Set.of(
+            "serviceCode",
+            "serviceName",
+            "serviceCategory",
+            "requiredFields",
+            "minAmount",
+            "maxAmount"));
+    assertRequiredFields(
+        schemas.path("UpdateServiceRequest"),
+        Set.of("serviceName", "serviceCategory", "requiredFields", "minAmount", "maxAmount"));
+    assertRequiredFields(
+        schemas.path("CreatePaymentRequest"),
+        Set.of("userId", "walletId", "billerCode", "serviceCode", "accountIdentifier", "amount"));
+    assertRequiredFields(
+        schemas.path("BillInquiryRequest"),
+        Set.of("billerCode", "serviceCode", "accountIdentifier"));
+    assertRequiredFields(schemas.path("CardTopUpRequest"), Set.of("amount", "cardToken"));
+    assertRequiredFields(schemas.path("AgentCashTopUpRequest"), Set.of("customerUserId", "amount"));
+    assertRequiredFields(schemas.path("RefundRequest"), Set.of());
+  }
+
+  private static void assertRequiredFields(JsonNode schema, Set<String> expectedRequired) {
+    Set<String> actualRequired = new HashSet<>();
+    for (JsonNode req : schema.path("required")) {
+      actualRequired.add(req.asText());
+    }
+    assertEquals(expectedRequired, actualRequired);
   }
 }

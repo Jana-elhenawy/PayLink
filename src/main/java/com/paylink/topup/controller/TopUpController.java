@@ -67,7 +67,9 @@ public class TopUpController {
       @Parameter(description = "Unique idempotency key for safe retries", required = true)
           @RequestHeader(value = "Idempotency-Key", required = false)
           String idempotencyKey,
-      @RequestBody(required = false) CardTopUpRequest request,
+      @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true)
+          @RequestBody(required = false)
+          CardTopUpRequest request,
       HttpServletRequest httpRequest) {
     CurrentUser caller = (CurrentUser) httpRequest.getAttribute(CurrentUser.REQUEST_ATTRIBUTE);
     return ResponseEntity.status(HttpStatus.CREATED)
@@ -111,7 +113,9 @@ public class TopUpController {
       @Parameter(description = "Unique idempotency key for safe retries", required = true)
           @RequestHeader(value = "Idempotency-Key", required = false)
           String idempotencyKey,
-      @RequestBody(required = false) AgentCashTopUpRequest request,
+      @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true)
+          @RequestBody(required = false)
+          AgentCashTopUpRequest request,
       HttpServletRequest httpRequest) {
     CurrentUser caller = (CurrentUser) httpRequest.getAttribute(CurrentUser.REQUEST_ATTRIBUTE);
     return ResponseEntity.status(HttpStatus.CREATED)
