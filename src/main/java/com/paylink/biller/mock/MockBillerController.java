@@ -5,6 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.paylink.biller.config.BillerIntegrationProperties;
 import com.paylink.biller.integration.http.SignatureUtil;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import org.springframework.context.annotation.Profile;
@@ -29,6 +32,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/mock")
 @Profile("mock-billers")
+@Tag(
+    name = "Mock Billers",
+    description =
+        "In-process provider simulators enabled only with the mock-billers Spring profile; these endpoints are intended for local/test scenarios.")
 public class MockBillerController {
 
   private static final String SCENARIO_HEADER = "X-Mock-Scenario";
@@ -40,10 +47,16 @@ public class MockBillerController {
     this.properties = properties;
   }
 
+  @Operation(
+      summary = "Simulate ElectroCo inquiry",
+      description =
+          "Accepts provider-format JSON and returns the configured mock inquiry result. X-Mock-Scenario can select local test cases. Available only with mock-billers profile.")
   @PostMapping(path = "/electroco/inquiry", consumes = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<String> electroCoInquiry(
       @RequestBody byte[] body,
-      @RequestHeader(name = SCENARIO_HEADER, required = false) String scenario) {
+      @Parameter(description = "Optional mock scenario such as REFUSED, ERROR, UNKNOWN, or TIMEOUT")
+          @RequestHeader(name = SCENARIO_HEADER, required = false)
+          String scenario) {
     applyDelay(scenario);
     JsonNode request = parse(body);
     BillerIntegrationProperties.ElectroCo config = properties.getElectroco();
@@ -67,9 +80,15 @@ public class MockBillerController {
     return json(HttpStatus.OK, write(response));
   }
 
+  @Operation(
+      summary = "Simulate ElectroCo payment",
+      description =
+          "Returns a mock provider payment result selected by optional X-Mock-Scenario. Available only with mock-billers profile.")
   @PostMapping(path = "/electroco/payment", consumes = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<String> electroCoPayment(
-      @RequestHeader(name = SCENARIO_HEADER, required = false) String scenario) {
+      @Parameter(description = "Optional mock scenario such as REFUSED, ERROR, UNKNOWN, or TIMEOUT")
+          @RequestHeader(name = SCENARIO_HEADER, required = false)
+          String scenario) {
     applyDelay(scenario);
     BillerIntegrationProperties.ElectroCo config = properties.getElectroco();
     if (is(scenario, "REFUSED")) {
@@ -91,10 +110,16 @@ public class MockBillerController {
     return json(HttpStatus.OK, write(response));
   }
 
+  @Operation(
+      summary = "Simulate AquaCo SOAP operation",
+      description =
+          "Accepts a SOAP XML envelope and returns a mock SOAP XML response. Available only with mock-billers profile.")
   @PostMapping(path = "/aquaco/soap", consumes = MediaType.TEXT_XML_VALUE)
   public ResponseEntity<String> aquaCoSoap(
       @RequestBody String body,
-      @RequestHeader(name = SCENARIO_HEADER, required = false) String scenario) {
+      @Parameter(description = "Optional mock scenario such as MALFORMED, SOAP_FAULT, or REFUSED")
+          @RequestHeader(name = SCENARIO_HEADER, required = false)
+          String scenario) {
     applyDelay(scenario);
     BillerIntegrationProperties.AquaCo config = properties.getAquaco();
     if (is(scenario, "MALFORMED")) {
@@ -111,29 +136,53 @@ public class MockBillerController {
     if (body == null || !body.contains("soapenv:Envelope")) {
       return xml(HttpStatus.OK, "<not-a-soap-envelope");
     }
+    boolean inquiry = body.contains("<aq:" + config.getInquiryOperation());
     String status =
         is(scenario, "REFUSED")
             ? firstCsv(config.getRefusedCodes(), "REFUSED")
             : firstCsv(config.getSuccessCodes(), "CONFIRMED");
     String errorCode = is(scenario, "REFUSED") ? status : "";
     String errorMessage = is(scenario, "REFUSED") ? "Mock AquaCo refusal" : "";
+    String amount = extractAmount(body);
+    if (amount == null) {
+      amount = inquiry ? "120.00" : "0.00";
+    }
     String xml =
         "<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\">"
             + "<soapenv:Body><Response>"
             + element(config.getResponseElements().get("status"), status)
             + element(config.getResponseElements().get("reference"), "MOCK-AQUA-1")
-            + element(
-                config.getResponseElements().get("amount"),
-                body.contains("<aq:AmountEgp>") ? "120.00" : "0.00")
+            + element(config.getResponseElements().get("amount"), amount)
             + element(config.getResponseElements().get("error-code"), errorCode)
             + element(config.getResponseElements().get("error-message"), errorMessage)
             + "</Response></soapenv:Body></soapenv:Envelope>";
     return xml(HttpStatus.OK, xml);
   }
 
+  private String extractAmount(String body) {
+    String tag = properties.getAquaco().getRequestElements().get("amount");
+    if (tag == null || tag.isBlank()) {
+      return null;
+    }
+    String open = "<aq:" + tag + ">";
+    String close = "</aq:" + tag + ">";
+    int start = body.indexOf(open);
+    int end = body.indexOf(close);
+    if (start < 0 || end < 0 || end <= start + open.length()) {
+      return null;
+    }
+    return body.substring(start + open.length(), end).trim();
+  }
+
+  @Operation(
+      summary = "Simulate TopUpNet payment",
+      description =
+          "Returns a mock TopUpNet payment status selected by optional X-Mock-Scenario. Available only with mock-billers profile.")
   @PostMapping(path = "/topupnet/payment", consumes = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<String> topUpNetPayment(
-      @RequestHeader(name = SCENARIO_HEADER, required = false) String scenario) {
+      @Parameter(description = "Optional mock scenario such as SUCCESS, FAILED, or UNKNOWN")
+          @RequestHeader(name = SCENARIO_HEADER, required = false)
+          String scenario) {
     applyDelay(scenario);
     BillerIntegrationProperties.TopUpNet config = properties.getTopupnet();
     String status = first(config.getAcceptedValues(), "ACCEPTED");
@@ -150,9 +199,15 @@ public class MockBillerController {
     return json(HttpStatus.OK, write(response));
   }
 
+  @Operation(
+      summary = "Get mock TopUpNet status",
+      description =
+          "Returns the mock TopUpNet status selected by optional X-Mock-Scenario. Available only with mock-billers profile.")
   @GetMapping(path = "/topupnet/status", produces = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<String> topUpNetStatus(
-      @RequestHeader(name = SCENARIO_HEADER, required = false) String scenario) {
+      @Parameter(description = "Optional mock scenario such as SUCCESS or FAILED")
+          @RequestHeader(name = SCENARIO_HEADER, required = false)
+          String scenario) {
     BillerIntegrationProperties.TopUpNet config = properties.getTopupnet();
     String status = first(config.getAcceptedValues(), "ACCEPTED");
     if (is(scenario, "SUCCESS")) {
@@ -165,11 +220,22 @@ public class MockBillerController {
     return json(HttpStatus.OK, write(response));
   }
 
+  @Operation(
+      summary = "Generate mock TopUpNet callback",
+      description =
+          "Creates a signed callback payload and reports the provider callback path. Available only with mock-billers profile.")
   @GetMapping(path = "/topupnet/next-callback", produces = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<String> nextCallback(
-      @RequestParam String reference,
-      @RequestParam(defaultValue = "SUCCESS") String status,
-      @RequestParam(required = false) String eventId) {
+      @Parameter(
+              description = "Payment reference to include in the generated callback",
+              required = true)
+          @RequestParam
+          String reference,
+      @Parameter(description = "Callback status", example = "SUCCESS")
+          @RequestParam(defaultValue = "SUCCESS")
+          String status,
+      @Parameter(description = "Optional external event ID") @RequestParam(required = false)
+          String eventId) {
     BillerIntegrationProperties.TopUpNet config = properties.getTopupnet();
     ObjectNode payload = objectMapper.createObjectNode();
     payload.put(config.getPaymentReferenceField(), reference);

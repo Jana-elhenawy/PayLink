@@ -1,5 +1,6 @@
 package com.paylink.payment.controller;
 
+import com.paylink.common.exception.ApiErrorResponse;
 import com.paylink.payment.dto.BillInquiryRequest;
 import com.paylink.payment.dto.BillInquiryResponse;
 import com.paylink.payment.dto.CreatePaymentRequest;
@@ -7,6 +8,14 @@ import com.paylink.payment.dto.PaymentResponse;
 import com.paylink.payment.dto.PaymentStatusResponse;
 import com.paylink.payment.exception.InvalidPaymentRequestException;
 import com.paylink.payment.service.PaymentService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,6 +29,9 @@ import org.springframework.web.bind.annotation.RestController;
 /** Thin REST boundary for bill inquiries, payment creation, and payment status lookups. */
 @RestController
 @RequestMapping("/api/v1/payments")
+@Tag(
+    name = "Payments",
+    description = "Bill inquiry, payment creation, and payment status operations.")
 public class PaymentController {
 
   private final PaymentService paymentService;
@@ -28,38 +40,137 @@ public class PaymentController {
     this.paymentService = paymentService;
   }
 
+  @Operation(
+      summary = "Inquire bill",
+      description =
+          "Returns bill amount, fee, and total for a biller/service/account before payment.")
+  @ApiResponses({
+    @ApiResponse(responseCode = "200", description = "Inquiry completed"),
+    @ApiResponse(
+        responseCode = "400",
+        description = "Invalid or malformed request",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Biller/service not found (when reported as not found)",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "422",
+        description = "Business validation failure (e.g. bill not found or inquiry unsupported)",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "500",
+        description = "Unexpected internal error",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+  })
   @PostMapping("/inquiries")
   public ResponseEntity<BillInquiryResponse> inquireBill(
       @Valid @RequestBody BillInquiryRequest request) {
     return ResponseEntity.ok(paymentService.inquireBill(request));
   }
 
+  @Operation(
+      summary = "Create payment",
+      description =
+          "Creates/processes a payment. Requires an idempotency key via Idempotency-Key header or request body field (Idempotency-Key).")
+  @ApiResponses({
+    @ApiResponse(responseCode = "200", description = "Payment created/processed"),
+    @ApiResponse(
+        responseCode = "400",
+        description = "Invalid or malformed request / missing idempotency key",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Referenced resource not found",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "409",
+        description = "Idempotency key reused with different payload",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "422",
+        description = "Payment rejected by business rules",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "500",
+        description = "Unexpected internal error",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+  })
   @PostMapping
   public ResponseEntity<PaymentResponse> createPayment(
-      @RequestHeader(value = "Idempotency-Key", required = false) String headerIdempotencyKey,
+      @Parameter(
+              name = "Idempotency-Key",
+              in = ParameterIn.HEADER,
+              description = "Idempotency key for safe retries (also accepted in request body).",
+              schema = @Schema(type = "string"))
+          @RequestHeader(value = "Idempotency-Key", required = false)
+          String headerIdempotencyKey,
       @Valid @RequestBody CreatePaymentRequest request) {
     CreatePaymentRequest effectiveRequest = resolveIdempotencyKey(headerIdempotencyKey, request);
     return ResponseEntity.ok(paymentService.createPayment(effectiveRequest));
   }
 
+  @Operation(summary = "Get payment by id", description = "Returns a payment by numeric id.")
+  @ApiResponses({
+    @ApiResponse(responseCode = "200", description = "Payment found"),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Payment not found",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+  })
   @GetMapping("/{id}")
-  public ResponseEntity<PaymentResponse> getPaymentById(@PathVariable Integer id) {
+  public ResponseEntity<PaymentResponse> getPaymentById(
+      @Parameter(description = "Payment id", required = true) @PathVariable Integer id) {
     return ResponseEntity.ok(paymentService.getPaymentById(id));
   }
 
+  @Operation(
+      summary = "Get payment by reference",
+      description = "Returns a payment by payment reference.")
+  @ApiResponses({
+    @ApiResponse(responseCode = "200", description = "Payment found"),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Payment not found",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+  })
   @GetMapping("/reference/{reference}")
-  public ResponseEntity<PaymentResponse> getPaymentByReference(@PathVariable String reference) {
+  public ResponseEntity<PaymentResponse> getPaymentByReference(
+      @Parameter(description = "Payment reference", required = true) @PathVariable
+          String reference) {
     return ResponseEntity.ok(paymentService.getPaymentByReference(reference));
   }
 
+  @Operation(
+      summary = "Get payment status by id",
+      description = "Returns payment status and transition history by numeric id.")
+  @ApiResponses({
+    @ApiResponse(responseCode = "200", description = "Payment found"),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Payment not found",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+  })
   @GetMapping("/{id}/status")
-  public ResponseEntity<PaymentStatusResponse> getPaymentStatusById(@PathVariable Integer id) {
+  public ResponseEntity<PaymentStatusResponse> getPaymentStatusById(
+      @Parameter(description = "Payment id", required = true) @PathVariable Integer id) {
     return ResponseEntity.ok(paymentService.getPaymentStatusById(id));
   }
 
+  @Operation(
+      summary = "Get payment status by reference",
+      description = "Returns payment status and transition history by payment reference.")
+  @ApiResponses({
+    @ApiResponse(responseCode = "200", description = "Payment found"),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Payment not found",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+  })
   @GetMapping("/reference/{reference}/status")
   public ResponseEntity<PaymentStatusResponse> getPaymentStatusByReference(
-      @PathVariable String reference) {
+      @Parameter(description = "Payment reference", required = true) @PathVariable
+          String reference) {
     return ResponseEntity.ok(paymentService.getPaymentStatusByReference(reference));
   }
 
