@@ -33,8 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/admin/billers")
 @Tag(
     name = "Biller Catalog Administration",
-    description =
-        "Create and update billers and services. Access is restricted to ADMIN accounts.")
+    description = "Create and update billers and services. Access is restricted to ADMIN accounts.")
 public class BillerCatalogAdminController {
 
   private final BillerCatalogService catalogService;
