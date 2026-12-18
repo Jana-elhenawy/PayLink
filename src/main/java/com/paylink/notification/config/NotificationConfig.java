@@ -6,14 +6,16 @@ import com.paylink.notification.provider.UnavailablePaymentNotificationContextAd
 import java.time.Clock;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.scheduling.annotation.EnableScheduling;
 
-/** Enables {@link NotificationProperties}, fallback ports, and scheduled notification retries. */
+/**
+ * Enables {@link NotificationProperties} and fallback notification ports.
+ *
+ * <p>Spring scheduling is enabled separately so module schedulers can be toggled independently.
+ */
 @Configuration
 @EnableConfigurationProperties(NotificationProperties.class)
 public class NotificationConfig {
@@ -34,12 +36,4 @@ public class NotificationConfig {
     }
     return new UnavailablePaymentNotificationContextAdapter();
   }
-
-  @Configuration
-  @EnableScheduling
-  @ConditionalOnProperty(
-      name = "paylink.notifications.scheduling-enabled",
-      havingValue = "true",
-      matchIfMissing = true)
-  static class SchedulingConfig {}
 }
