@@ -73,6 +73,7 @@ class BillerCatalogAdminControllerTest {
   @Test
   void returns403ForAuthenticatedNonAdminRequestsToEveryAdminEndpoint() throws Exception {
     UserAccount customer = mock(UserAccount.class);
+    when(customer.getId()).thenReturn(20);
     when(customer.getAccountRole()).thenReturn(AccountRole.CUSTOMER);
     when(callerAccountRepository.findById(20)).thenReturn(Optional.of(customer));
 
