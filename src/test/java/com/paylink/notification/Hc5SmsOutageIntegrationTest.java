@@ -54,6 +54,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -66,6 +67,8 @@ import org.junit.jupiter.api.Test;
 class Hc5SmsOutageIntegrationTest {
 
   @Test
+  @DisplayName(
+      "HC-5: SMS provider outage produces 4 attempts (1 initial + 3 retries) and UNDELIVERED while PUSH delivers and audit/payment remain intact")
   void smsOutageProducesFourAttemptsAndUndeliveredWhilePushDeliversAndAuditRemainsIntact() {
     MutableClock clock = new MutableClock(Instant.parse("2026-12-15T10:00:00Z"));
 
@@ -276,6 +279,132 @@ class Hc5SmsOutageIntegrationTest {
     assertEquals("PAYMENT_CAPTURE", history.ledgerEntries().get(0).entryType());
     assertEquals(new BigDecimal("352.50"), history.ledgerEntries().get(0).amount());
     assertEquals(2, history.notifications().size());
+  }
+
+  @Test
+  @DisplayName("HC-5: SMS provider recovers on attempt 3 -> stops retrying and status is DELIVERED")
+  void smsProviderRecoversOnThirdAttemptStopsRetryingAndMarksDelivered() {
+    MutableClock clock = new MutableClock(Instant.parse("2026-12-15T10:00:00Z"));
+
+    NotificationProperties props = new NotificationProperties();
+    props.setMaxRetries(3);
+    props.setRetryInterval(Duration.ofMinutes(1));
+    props.getSms().setFailAlways(true);
+    props.getPush().setFailAlways(false);
+
+    StubSmsProvider smsProvider = new StubSmsProvider(props);
+    StubPushProvider pushProvider = new StubPushProvider(props);
+
+    Map<Integer, Notification> notificationStore = new LinkedHashMap<>();
+    List<NotificationAttempt> attemptStore = new ArrayList<>();
+    AtomicInteger notifIdSeq = new AtomicInteger(1);
+    AtomicInteger attemptIdSeq = new AtomicInteger(1);
+
+    NotificationRepository notificationRepo = mock(NotificationRepository.class);
+    when(notificationRepo.existsByPaymentReferenceAndChannelAndTemplateCode(any(), any(), any()))
+        .thenReturn(false);
+    when(notificationRepo.save(any(Notification.class)))
+        .thenAnswer(
+            inv -> {
+              Notification n = inv.getArgument(0);
+              if (n.getId() == null) {
+                var field = Notification.class.getDeclaredField("id");
+                field.setAccessible(true);
+                field.set(n, notifIdSeq.getAndIncrement());
+              }
+              notificationStore.put(n.getId(), n);
+              return n;
+            });
+    when(notificationRepo.findByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(
+            any(), any()))
+        .thenAnswer(
+            inv -> {
+              NotificationStatus status = inv.getArgument(0);
+              Instant cutoff = inv.getArgument(1);
+              return notificationStore.values().stream()
+                  .filter(
+                      n ->
+                          n.getStatus() == status
+                              && n.getNextAttemptAt() != null
+                              && !n.getNextAttemptAt().isAfter(cutoff))
+                  .toList();
+            });
+    when(notificationRepo.findByPaymentReferenceOrderByIdAsc("PAY-HC5-REC3"))
+        .thenAnswer(
+            inv ->
+                notificationStore.values().stream()
+                    .filter(n -> "PAY-HC5-REC3".equals(n.getPaymentReference()))
+                    .toList());
+
+    NotificationAttemptRepository attemptRepo = mock(NotificationAttemptRepository.class);
+    when(attemptRepo.save(any(NotificationAttempt.class)))
+        .thenAnswer(
+            inv -> {
+              NotificationAttempt a = inv.getArgument(0);
+              if (a.getId() == null) {
+                var field = NotificationAttempt.class.getDeclaredField("id");
+                field.setAccessible(true);
+                field.set(a, attemptIdSeq.getAndIncrement());
+              }
+              attemptStore.add(a);
+              return a;
+            });
+    when(attemptRepo.findByNotificationIdOrderByAttemptNumberAsc(any()))
+        .thenAnswer(
+            inv -> {
+              Integer nId = inv.getArgument(0);
+              return attemptStore.stream().filter(a -> a.getNotificationId().equals(nId)).toList();
+            });
+
+    NotificationService notificationService =
+        new NotificationService(
+            notificationRepo,
+            attemptRepo,
+            List.of(
+                new SmsNotificationStrategy(smsProvider),
+                new PushNotificationStrategy(pushProvider)),
+            new NotificationTemplates(),
+            props,
+            clock);
+    NotificationRetryScheduler scheduler = new NotificationRetryScheduler(notificationService);
+    PaymentNotificationContextPort contextPort =
+        paymentId ->
+            Optional.of(
+                new PaymentNotificationContext(
+                    42, new BigDecimal("100.00"), new BigDecimal("2.50")));
+    NotificationEventListener notificationListener =
+        new NotificationEventListener(notificationService, contextPort);
+
+    // Attempt 1 (initial): SMS fails, PUSH delivers
+    notificationListener.onPaymentCompleted(
+        new PaymentCompletedEvent(
+            501, "PAY-HC5-REC3", "ELECTROCO", new BigDecimal("102.50"), clock.instant()));
+
+    // Attempt 2 (retry 1): SMS still down
+    clock.advance(Duration.ofMinutes(1));
+    scheduler.pollAndRetry();
+
+    // Recover SMS provider before attempt 3 (retry 2)
+    smsProvider.setFailAlways(false);
+    clock.advance(Duration.ofMinutes(1));
+    scheduler.pollAndRetry();
+
+    // Subsequent poll must not trigger a 4th attempt
+    clock.advance(Duration.ofMinutes(1));
+    scheduler.pollAndRetry();
+
+    NotificationResponse sms =
+        notificationService.getByPaymentReference("PAY-HC5-REC3").stream()
+            .filter(r -> r.channel() == NotificationChannel.SMS)
+            .findFirst()
+            .orElseThrow();
+    assertEquals(NotificationStatus.DELIVERED, sms.status());
+    assertEquals(3, sms.attempts());
+    assertNull(sms.nextAttemptAt());
+    assertEquals(3, sms.attemptHistory().size());
+    assertEquals(NotificationAttemptResult.FAILED, sms.attemptHistory().get(0).result());
+    assertEquals(NotificationAttemptResult.FAILED, sms.attemptHistory().get(1).result());
+    assertEquals(NotificationAttemptResult.SUCCESS, sms.attemptHistory().get(2).result());
   }
 
   private static final class MutableClock extends Clock {
