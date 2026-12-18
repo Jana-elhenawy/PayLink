@@ -57,6 +57,7 @@ public class MockBillerController {
       @Parameter(description = "Optional mock scenario such as REFUSED, ERROR, UNKNOWN, or TIMEOUT")
           @RequestHeader(name = SCENARIO_HEADER, required = false)
           String scenario) {
+    scenario = effectiveScenario(scenario);
     applyDelay(scenario);
     JsonNode request = parse(body);
     BillerIntegrationProperties.ElectroCo config = properties.getElectroco();
@@ -89,6 +90,7 @@ public class MockBillerController {
       @Parameter(description = "Optional mock scenario such as REFUSED, ERROR, UNKNOWN, or TIMEOUT")
           @RequestHeader(name = SCENARIO_HEADER, required = false)
           String scenario) {
+    scenario = effectiveScenario(scenario);
     applyDelay(scenario);
     BillerIntegrationProperties.ElectroCo config = properties.getElectroco();
     if (is(scenario, "REFUSED")) {
@@ -120,6 +122,7 @@ public class MockBillerController {
       @Parameter(description = "Optional mock scenario such as MALFORMED, SOAP_FAULT, or REFUSED")
           @RequestHeader(name = SCENARIO_HEADER, required = false)
           String scenario) {
+    scenario = effectiveScenario(scenario);
     applyDelay(scenario);
     BillerIntegrationProperties.AquaCo config = properties.getAquaco();
     if (is(scenario, "MALFORMED")) {
@@ -252,6 +255,12 @@ public class MockBillerController {
     response.put("signature", signature);
     response.put("path", "/api/v1/billers/callbacks/topupnet");
     return json(HttpStatus.OK, write(response));
+  }
+
+  private String effectiveScenario(String headerScenario) {
+    return (headerScenario != null && !headerScenario.isBlank())
+        ? headerScenario
+        : properties.getMock().getScenario();
   }
 
   private void applyDelay(String scenario) {

@@ -68,13 +68,40 @@ public class OpenApiConfig {
   public GroupedOpenApi topUpsApiGroup() {
     return GroupedOpenApi.builder()
         .group("Top-ups")
-        .pathsToMatch(
-            "/api/wallets/me/top-ups/**",
-            "/api/agent/top-ups/**",
-            "/api/v1/payments/**",
-            "/api/v1/topups/**",
-            "/api/v1/billers/**",
-            "/mock/**")
+        .pathsToMatch("/api/wallets/me/top-ups/**", "/api/agent/top-ups/**", "/api/v1/topups/**")
+        .build();
+  }
+
+  @Bean
+  public GroupedOpenApi paymentsApiGroup() {
+    return GroupedOpenApi.builder()
+        .group("Payments")
+        .pathsToMatch("/api/v1/payments/**")
+        .pathsToExclude("/api/v1/payments/*/refund")
+        .build();
+  }
+
+  @Bean
+  public GroupedOpenApi refundsApiGroup() {
+    return GroupedOpenApi.builder()
+        .group("Refunds")
+        .pathsToMatch("/api/v1/payments/*/refund")
+        .build();
+  }
+
+  @Bean
+  public GroupedOpenApi billersApiGroup() {
+    return GroupedOpenApi.builder()
+        .group("Billers")
+        .pathsToMatch("/api/v1/billers/**", "/api/v1/admin/billers/**", "/mock/**")
+        .build();
+  }
+
+  @Bean
+  public GroupedOpenApi reconciliationsApiGroup() {
+    return GroupedOpenApi.builder()
+        .group("Reconciliations")
+        .pathsToMatch("/api/v1/reconciliations/**")
         .build();
   }
 

@@ -1,6 +1,8 @@
 package com.paylink.payment.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -8,6 +10,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.paylink.common.exception.GlobalExceptionHandler;
+import com.paylink.common.security.CallerAccountRepository;
+import com.paylink.common.security.HeaderCurrentUserProvider;
+import com.paylink.common.security.SecurityWebConfig;
+import com.paylink.domain.account.AccountRole;
+import com.paylink.domain.account.UserAccount;
 import com.paylink.payment.dto.BillInquiryResponse;
 import com.paylink.payment.dto.PaymentResponse;
 import com.paylink.payment.dto.PaymentStateTransitionDto;
@@ -20,8 +27,12 @@ import com.paylink.payment.service.PaymentService;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -31,12 +42,27 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(PaymentController.class)
-@Import(GlobalExceptionHandler.class)
+@Import({GlobalExceptionHandler.class, SecurityWebConfig.class})
 class PaymentControllerTest {
+
+  private static final int CUSTOMER_ID = 1;
 
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private PaymentService paymentService;
+  @MockitoBean private CallerAccountRepository callerAccountRepository;
+
+  @BeforeEach
+  void setUpCaller() {
+    mockCaller(CUSTOMER_ID, AccountRole.CUSTOMER);
+  }
+
+  private void mockCaller(int id, AccountRole role) {
+    UserAccount caller = mock(UserAccount.class);
+    when(caller.getId()).thenReturn(id);
+    when(caller.getAccountRole()).thenReturn(role);
+    when(callerAccountRepository.findById(id)).thenReturn(Optional.of(caller));
+  }
 
   @Test
   @DisplayName("POST /api/v1/payments/inquiries returns bill amount, fee, and total")
@@ -56,6 +82,7 @@ class PaymentControllerTest {
     mockMvc
         .perform(
             post("/api/v1/payments/inquiries")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, CUSTOMER_ID)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
@@ -101,6 +128,7 @@ class PaymentControllerTest {
     mockMvc
         .perform(
             post("/api/v1/payments")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, CUSTOMER_ID)
                 .header("Idempotency-Key", "hdr-key-1")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
@@ -131,6 +159,7 @@ class PaymentControllerTest {
     mockMvc
         .perform(
             post("/api/v1/payments")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, CUSTOMER_ID)
                 .header("Idempotency-Key", "dup-1")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
@@ -192,13 +221,17 @@ class PaymentControllerTest {
                         Instant.now()))));
 
     mockMvc
-        .perform(get("/api/v1/payments/101"))
+        .perform(
+            get("/api/v1/payments/101")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, CUSTOMER_ID))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id").value(101))
         .andExpect(jsonPath("$.reference").value("PAY-GET-101"));
 
     mockMvc
-        .perform(get("/api/v1/payments/101/status"))
+        .perform(
+            get("/api/v1/payments/101/status")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, CUSTOMER_ID))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id").value(101))
         .andExpect(jsonPath("$.status").value("COMPLETED"));
@@ -211,7 +244,9 @@ class PaymentControllerTest {
         .thenThrow(new PaymentNotFoundException("MISSING-REF"));
 
     mockMvc
-        .perform(get("/api/v1/payments/reference/MISSING-REF"))
+        .perform(
+            get("/api/v1/payments/reference/MISSING-REF")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, CUSTOMER_ID))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("PAYMENT_NOT_FOUND"))
         .andExpect(jsonPath("$.status").value(404));
@@ -228,6 +263,7 @@ class PaymentControllerTest {
     mockMvc
         .perform(
             post("/api/v1/payments")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, CUSTOMER_ID)
                 .header("Idempotency-Key", "blocked-1")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(paymentRequestBody()))
@@ -249,12 +285,93 @@ class PaymentControllerTest {
     mockMvc
         .perform(
             post("/api/v1/payments")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, CUSTOMER_ID)
                 .header("Idempotency-Key", "velocity-1")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(paymentRequestBody()))
         .andExpect(status().isTooManyRequests())
         .andExpect(jsonPath("$.code").value("VELOCITY_LIMIT_EXCEEDED"))
         .andExpect(jsonPath("$.status").value(429));
+  }
+
+  @Test
+  @DisplayName("Unauthenticated payment request returns 401 AUTHENTICATION_REQUIRED")
+  void shouldRejectUnauthenticatedPayment() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/v1/payments")
+                .header("Idempotency-Key", "unauth-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(paymentRequestBody()))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
+    verifyNoInteractions(paymentService);
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = AccountRole.class,
+      names = {"SUPPORT", "ADMIN", "FINANCE"})
+  @DisplayName("Non-customer/agent roles cannot create payments (403 ACCESS_DENIED)")
+  void shouldRejectUnauthorizedCreateRoles(AccountRole role) throws Exception {
+    mockCaller(99, role);
+    mockMvc
+        .perform(
+            post("/api/v1/payments")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, 99)
+                .header("Idempotency-Key", "role-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(paymentRequestBody()))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+    verifyNoInteractions(paymentService);
+  }
+
+  @Test
+  @DisplayName("Customer cannot initiate payment for another userId (403 ACCESS_DENIED)")
+  void shouldRejectCrossCustomerPaymentCreation() throws Exception {
+    mockCaller(2, AccountRole.CUSTOMER);
+    mockMvc
+        .perform(
+            post("/api/v1/payments")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, 2)
+                .header("Idempotency-Key", "cross-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(paymentRequestBody()))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+    verifyNoInteractions(paymentService);
+  }
+
+  @Test
+  @DisplayName("Customer cannot read another customer's payment (403 ACCESS_DENIED)")
+  void shouldRejectCrossCustomerPaymentRead() throws Exception {
+    mockCaller(2, AccountRole.CUSTOMER);
+    when(paymentService.getPaymentById(101))
+        .thenReturn(
+            new PaymentResponse(
+                101,
+                "PAY-GET-101",
+                "idem-101",
+                1,
+                10,
+                "ELECTROCO",
+                "ELECTRICITY_BILL",
+                "MTR-123",
+                new BigDecimal("100.00"),
+                new BigDecimal("2.50"),
+                new BigDecimal("102.50"),
+                "EGP",
+                PaymentStatus.COMPLETED,
+                null,
+                null,
+                Instant.now(),
+                Instant.now()));
+
+    mockMvc
+        .perform(get("/api/v1/payments/101").header(HeaderCurrentUserProvider.CALLER_ID_HEADER, 2))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
   }
 
   private static String paymentRequestBody() {

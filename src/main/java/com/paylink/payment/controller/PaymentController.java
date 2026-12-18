@@ -1,6 +1,10 @@
 package com.paylink.payment.controller;
 
 import com.paylink.common.exception.ApiErrorResponse;
+import com.paylink.common.security.AccessDeniedException;
+import com.paylink.common.security.CurrentUser;
+import com.paylink.common.security.RequireRole;
+import com.paylink.domain.account.AccountRole;
 import com.paylink.payment.dto.BillInquiryRequest;
 import com.paylink.payment.dto.BillInquiryResponse;
 import com.paylink.payment.dto.CreatePaymentRequest;
@@ -16,6 +20,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -64,6 +69,7 @@ public class PaymentController {
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
   @PostMapping("/inquiries")
+  @RequireRole({AccountRole.CUSTOMER, AccountRole.AGENT})
   public ResponseEntity<BillInquiryResponse> inquireBill(
       @Valid @RequestBody BillInquiryRequest request) {
     return ResponseEntity.ok(paymentService.inquireBill(request));
@@ -97,6 +103,7 @@ public class PaymentController {
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
   @PostMapping
+  @RequireRole({AccountRole.CUSTOMER, AccountRole.AGENT})
   public ResponseEntity<PaymentResponse> createPayment(
       @Parameter(
               name = "Idempotency-Key",
@@ -105,7 +112,20 @@ public class PaymentController {
               schema = @Schema(type = "string"))
           @RequestHeader(value = "Idempotency-Key", required = false)
           String headerIdempotencyKey,
-      @Valid @RequestBody CreatePaymentRequest request) {
+      @Valid @RequestBody CreatePaymentRequest request,
+      HttpServletRequest httpRequest) {
+    CurrentUser caller = (CurrentUser) httpRequest.getAttribute(CurrentUser.REQUEST_ATTRIBUTE);
+    if (caller != null) {
+      if (caller.role() == AccountRole.CUSTOMER && !caller.userId().equals(request.userId())) {
+        throw new AccessDeniedException(
+            "Customers can only initiate payments for their own account.");
+      }
+      if (caller.role() == AccountRole.AGENT
+          && request.agentId() != null
+          && !caller.userId().equals(request.agentId())) {
+        throw new AccessDeniedException("Agent caller ID does not match agentId.");
+      }
+    }
     CreatePaymentRequest effectiveRequest = resolveIdempotencyKey(headerIdempotencyKey, request);
     return ResponseEntity.ok(paymentService.createPayment(effectiveRequest));
   }
@@ -119,9 +139,13 @@ public class PaymentController {
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
   @GetMapping("/{id}")
+  @RequireRole({AccountRole.CUSTOMER, AccountRole.AGENT, AccountRole.SUPPORT})
   public ResponseEntity<PaymentResponse> getPaymentById(
-      @Parameter(description = "Payment id", required = true) @PathVariable Integer id) {
-    return ResponseEntity.ok(paymentService.getPaymentById(id));
+      @Parameter(description = "Payment id", required = true) @PathVariable Integer id,
+      HttpServletRequest httpRequest) {
+    PaymentResponse response = paymentService.getPaymentById(id);
+    enforceReadOwnership(httpRequest, response.userId());
+    return ResponseEntity.ok(response);
   }
 
   @Operation(
@@ -135,10 +159,13 @@ public class PaymentController {
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
   @GetMapping("/reference/{reference}")
+  @RequireRole({AccountRole.CUSTOMER, AccountRole.AGENT, AccountRole.SUPPORT})
   public ResponseEntity<PaymentResponse> getPaymentByReference(
-      @Parameter(description = "Payment reference", required = true) @PathVariable
-          String reference) {
-    return ResponseEntity.ok(paymentService.getPaymentByReference(reference));
+      @Parameter(description = "Payment reference", required = true) @PathVariable String reference,
+      HttpServletRequest httpRequest) {
+    PaymentResponse response = paymentService.getPaymentByReference(reference);
+    enforceReadOwnership(httpRequest, response.userId());
+    return ResponseEntity.ok(response);
   }
 
   @Operation(
@@ -152,8 +179,14 @@ public class PaymentController {
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
   @GetMapping("/{id}/status")
+  @RequireRole({AccountRole.CUSTOMER, AccountRole.AGENT, AccountRole.SUPPORT})
   public ResponseEntity<PaymentStatusResponse> getPaymentStatusById(
-      @Parameter(description = "Payment id", required = true) @PathVariable Integer id) {
+      @Parameter(description = "Payment id", required = true) @PathVariable Integer id,
+      HttpServletRequest httpRequest) {
+    CurrentUser caller = (CurrentUser) httpRequest.getAttribute(CurrentUser.REQUEST_ATTRIBUTE);
+    if (caller != null && caller.role() == AccountRole.CUSTOMER) {
+      enforceReadOwnership(httpRequest, paymentService.getPaymentById(id).userId());
+    }
     return ResponseEntity.ok(paymentService.getPaymentStatusById(id));
   }
 
@@ -168,10 +201,24 @@ public class PaymentController {
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
   @GetMapping("/reference/{reference}/status")
+  @RequireRole({AccountRole.CUSTOMER, AccountRole.AGENT, AccountRole.SUPPORT})
   public ResponseEntity<PaymentStatusResponse> getPaymentStatusByReference(
-      @Parameter(description = "Payment reference", required = true) @PathVariable
-          String reference) {
+      @Parameter(description = "Payment reference", required = true) @PathVariable String reference,
+      HttpServletRequest httpRequest) {
+    CurrentUser caller = (CurrentUser) httpRequest.getAttribute(CurrentUser.REQUEST_ATTRIBUTE);
+    if (caller != null && caller.role() == AccountRole.CUSTOMER) {
+      enforceReadOwnership(httpRequest, paymentService.getPaymentByReference(reference).userId());
+    }
     return ResponseEntity.ok(paymentService.getPaymentStatusByReference(reference));
+  }
+
+  private static void enforceReadOwnership(HttpServletRequest httpRequest, Integer ownerUserId) {
+    CurrentUser caller = (CurrentUser) httpRequest.getAttribute(CurrentUser.REQUEST_ATTRIBUTE);
+    if (caller != null
+        && caller.role() == AccountRole.CUSTOMER
+        && !caller.userId().equals(ownerUserId)) {
+      throw new AccessDeniedException("Access denied to payment.");
+    }
   }
 
   private static CreatePaymentRequest resolveIdempotencyKey(

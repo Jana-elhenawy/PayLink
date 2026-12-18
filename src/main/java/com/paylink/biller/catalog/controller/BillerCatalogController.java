@@ -3,6 +3,8 @@ package com.paylink.biller.catalog.controller;
 import com.paylink.biller.catalog.dto.BillerCatalogResponse;
 import com.paylink.biller.catalog.dto.BillerServiceCatalogResponse;
 import com.paylink.biller.catalog.service.BillerCatalogService;
+import com.paylink.common.security.RequireRole;
+import com.paylink.domain.account.AccountRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Read-only catalog API used by customers by the payment flow. */
 @RestController
+@RequireRole({AccountRole.CUSTOMER, AccountRole.AGENT})
 @RequestMapping("/api/v1/billers")
 @Tag(name = "Biller Catalog", description = "Read-only active biller and service catalog.")
 public class BillerCatalogController {
