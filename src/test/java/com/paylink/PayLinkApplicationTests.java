@@ -7,10 +7,12 @@ import com.paylink.admin.adapter.JdbcVelocityBlockClearAdapter;
 import com.paylink.admin.port.VelocityBlockClearPort;
 import com.paylink.notification.port.PaymentNotificationContextPort;
 import com.paylink.payment.notification.PaymentNotificationContextAdapter;
+import com.paylink.payment.port.WalletPort;
 import com.paylink.support.adapter.JdbcSupportBillerHistoryAdapter;
 import com.paylink.support.adapter.JdbcSupportPaymentLookupAdapter;
 import com.paylink.support.port.SupportBillerHistoryPort;
 import com.paylink.support.port.SupportPaymentLookupPort;
+import com.paylink.wallet.adapter.WalletPortAdapter;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
@@ -64,6 +66,7 @@ class PayLinkApplicationTests {
   @Autowired private SupportBillerHistoryPort supportBillerHistoryPort;
   @Autowired private PaymentNotificationContextPort paymentNotificationContextPort;
   @Autowired private VelocityBlockClearPort velocityBlockClearPort;
+  @Autowired private WalletPort walletPort;
 
   @Test
   void contextLoadsAndFlywayMigrationsValidateSchema() {
@@ -73,5 +76,6 @@ class PayLinkApplicationTests {
     assertInstanceOf(JdbcSupportBillerHistoryAdapter.class, supportBillerHistoryPort);
     assertInstanceOf(PaymentNotificationContextAdapter.class, paymentNotificationContextPort);
     assertInstanceOf(JdbcVelocityBlockClearAdapter.class, velocityBlockClearPort);
+    assertInstanceOf(WalletPortAdapter.class, walletPort);
   }
 }
