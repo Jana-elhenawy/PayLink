@@ -2,6 +2,7 @@ package com.paylink.audit.controller;
 
 import com.paylink.audit.dto.AuditLogResponse;
 import com.paylink.audit.service.AuditService;
+import com.paylink.common.config.OpenApiConfig;
 import com.paylink.common.exception.ApiErrorResponse;
 import com.paylink.common.security.RequireRole;
 import com.paylink.domain.account.AccountRole;
@@ -11,6 +12,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Instant;
 import org.springframework.data.domain.Page;
@@ -32,7 +34,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/audit")
 @RequireRole({AccountRole.ADMIN, AccountRole.FINANCE})
-@Tag(name = "Audit", description = "Read-only audit log query endpoints (US-25)")
+@Tag(
+    name = "Audit",
+    description = "Read-only audit log query endpoints; requires ADMIN or FINANCE role.")
+@SecurityRequirement(name = OpenApiConfig.CALLER_ID_SECURITY_SCHEME)
 public class AuditController {
 
   private final AuditService auditService;
@@ -41,13 +46,16 @@ public class AuditController {
     this.auditService = auditService;
   }
 
-  @GetMapping
   @Operation(
       summary = "Search immutable audit logs",
       description =
           "Returns paginated audit log records filtered by entity type, entity ID, action, and time range. Requires ADMIN or FINANCE role via X-Caller-Id.")
   @ApiResponses({
     @ApiResponse(responseCode = "200", description = "Paginated audit logs returned"),
+    @ApiResponse(
+        responseCode = "400",
+        description = "INVALID_INPUT — invalid query parameter",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
     @ApiResponse(
         responseCode = "401",
         description = "AUTHENTICATION_REQUIRED — missing or invalid X-Caller-Id",
@@ -57,6 +65,7 @@ public class AuditController {
         description = "ACCESS_DENIED — caller role is not ADMIN or FINANCE",
         content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
+  @GetMapping
   public ResponseEntity<Page<AuditLogResponse>> getAuditLogs(
       @Parameter(description = "Optional entity type filter (e.g. WALLET, USER_ACCOUNT)")
           @RequestParam(required = false)

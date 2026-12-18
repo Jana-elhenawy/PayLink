@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.paylink.biller.catalog.dto.CreateBillerRequest;
 import com.paylink.biller.catalog.dto.CreateServiceRequest;
+import com.paylink.biller.catalog.dto.UpdateBillerRequest;
 import com.paylink.biller.catalog.dto.UpdateServiceRequest;
 import com.paylink.biller.catalog.entity.BillerEntity;
 import com.paylink.biller.catalog.entity.BillerServiceEntity;
@@ -211,6 +212,54 @@ class BillerCatalogServiceTest {
   }
 
   @Test
+  void nullOrBlankCodesAreCatalogValidationErrors() {
+    BillerCatalogException nullBiller =
+        assertThrows(BillerCatalogException.class, () -> service.routingFor(null, "ELECTRICITY"));
+    assertEquals("INVALID_INPUT", nullBiller.getCode());
+
+    BillerCatalogException blankService =
+        assertThrows(BillerCatalogException.class, () -> service.routingFor("ELECTRO", "  "));
+    assertEquals("INVALID_INPUT", blankService.getCode());
+  }
+
+  @Test
+  void invalidRoutingConfigurationBecomesIntegrationErrorNot500() {
+    BillerEntity biller = BillerTestFixtures.biller("ELECTRO", "ELECTROCO", true);
+    BillerServiceEntity entity =
+        BillerTestFixtures.service(biller, "ELECTRICITY", "10", "100", true);
+    when(serviceRepository.findByBillerBillerCodeAndServiceCode("ELECTRO", "ELECTRICITY"))
+        .thenReturn(Optional.of(entity));
+    // blank base URL makes BillerRouting constructor throw IllegalArgumentException
+    properties.getProviders().get("ELECTROCO").setBaseUrl("");
+
+    BillerIntegrationException exception =
+        assertThrows(
+            BillerIntegrationException.class, () -> service.routingFor("ELECTRO", "ELECTRICITY"));
+
+    assertEquals("BILLER_CONFIG_INVALID", exception.getCode());
+  }
+
+  @Test
+  void routingForStatusQueryAllowsDisabledBillerButNotMissingBiller() {
+    BillerEntity disabledBiller = BillerTestFixtures.biller("ELECTRO", "ELECTROCO", false);
+    BillerServiceEntity disabledService =
+        BillerTestFixtures.service(disabledBiller, "ELECTRICITY", "10", "100", false);
+    when(serviceRepository.findByBillerBillerCodeAndServiceCode("ELECTRO", "ELECTRICITY"))
+        .thenReturn(Optional.of(disabledService));
+
+    BillerRouting routing = service.routingForStatusQuery("ELECTRO", "ELECTRICITY");
+    assertEquals("ELECTROCO", routing.providerCode());
+
+    when(serviceRepository.findByBillerBillerCodeAndServiceCode("MISSING", "X"))
+        .thenReturn(Optional.empty());
+    assertEquals(
+        "BILLER_NOT_FOUND",
+        assertThrows(
+                BillerCatalogException.class, () -> service.routingForStatusQuery("MISSING", "X"))
+            .getCode());
+  }
+
+  @Test
   void updateServiceCanDisableAndRejectsNullLimits() {
     BillerEntity biller = BillerTestFixtures.biller("AQUA", "AQUACO", true);
     BillerServiceEntity entity = BillerTestFixtures.service(biller, "WATER", "10", "100", true);
@@ -244,6 +293,82 @@ class BillerCatalogServiceTest {
   }
 
   @Test
+  void updateServiceRejectsDuplicateNameWithinSameBiller() {
+    BillerEntity biller = BillerTestFixtures.biller("AQUA", "AQUACO", true);
+    BillerServiceEntity entity = BillerTestFixtures.service(biller, "WATER", "10", "100", true);
+    entity.setServiceName("Water");
+    when(serviceRepository.findByBillerBillerCodeAndServiceCode("AQUA", "WATER"))
+        .thenReturn(Optional.of(entity));
+    when(serviceRepository.existsByBillerBillerCodeAndServiceName("AQUA", "Other Name"))
+        .thenReturn(true);
+
+    BillerCatalogException exception =
+        assertThrows(
+            BillerCatalogException.class,
+            () ->
+                service.updateService(
+                    "AQUA",
+                    "WATER",
+                    new UpdateServiceRequest(
+                        "Other Name",
+                        "UTILITY",
+                        List.of("account"),
+                        new BigDecimal("10"),
+                        new BigDecimal("100"),
+                        true,
+                        true)));
+
+    assertEquals("INVALID_INPUT", exception.getCode());
+    verify(serviceRepository, never()).save(any());
+  }
+
+  @Test
+  void updateBillerModifiesMetadataDisablesAndRejectsUnknown() {
+    BillerEntity biller = BillerTestFixtures.biller("ELECTRO", "ELECTROCO", true);
+    when(billerRepository.findByBillerCode("ELECTRO")).thenReturn(Optional.of(biller));
+    when(billerRepository.save(any(BillerEntity.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    var updated =
+        service.updateBiller(
+            "electro", new UpdateBillerRequest("ElectroCo v2", "ELECTRICITY", "electroco", false));
+
+    assertEquals("ElectroCo v2", updated.billerName());
+    assertEquals("ELECTRICITY", updated.billerType());
+    assertEquals("ELECTROCO", biller.getProviderCode());
+    assertFalse(biller.isActive());
+
+    when(billerRepository.findByBillerCode("MISSING")).thenReturn(Optional.empty());
+    BillerCatalogException notFound =
+        assertThrows(
+            BillerCatalogException.class,
+            () ->
+                service.updateBiller(
+                    "MISSING", new UpdateBillerRequest("Missing", "UTILITY", "ELECTROCO", true)));
+    assertEquals("BILLER_NOT_FOUND", notFound.getCode());
+  }
+
+  @Test
+  void createServiceRejectsNonPositiveAmounts() {
+    BillerEntity biller = BillerTestFixtures.biller("ELECTRO", "ELECTROCO", true);
+    when(billerRepository.findByBillerCode("ELECTRO")).thenReturn(Optional.of(biller));
+
+    CreateServiceRequest zeroMin =
+        new CreateServiceRequest(
+            "ELECTRICITY",
+            "Electricity",
+            "UTILITY",
+            List.of("meter"),
+            BigDecimal.ZERO,
+            new BigDecimal("50"),
+            true);
+    assertEquals(
+        "INVALID_INPUT",
+        assertThrows(BillerCatalogException.class, () -> service.createService("ELECTRO", zeroMin))
+            .getCode());
+  }
+
+  @Test
   void listActiveExposesOnlyActiveServices() {
     BillerEntity biller = BillerTestFixtures.biller("ELECTRO", "ELECTROCO", true);
     biller.getServices().add(BillerTestFixtures.service(biller, "ACTIVE", "10", "100", true));
@@ -255,5 +380,25 @@ class BillerCatalogServiceTest {
     assertEquals(1, result.size());
     assertEquals(1, result.get(0).services().size());
     assertEquals("ACTIVE", result.get(0).services().get(0).serviceCode());
+  }
+
+  @Test
+  void createServiceRejectsBlankEntriesInRequiredFields() {
+    BillerEntity biller = BillerTestFixtures.biller("ELECTRO", "ELECTROCO", true);
+    when(billerRepository.findByBillerCode("ELECTRO")).thenReturn(Optional.of(biller));
+
+    CreateServiceRequest blankField =
+        new CreateServiceRequest(
+            "ELECTRICITY",
+            "Electricity",
+            "UTILITY",
+            java.util.Arrays.asList("METER", "  "),
+            new BigDecimal("10.00"),
+            new BigDecimal("50.00"),
+            true);
+    BillerCatalogException exception =
+        assertThrows(
+            BillerCatalogException.class, () -> service.createService("ELECTRO", blankField));
+    assertEquals("INVALID_INPUT", exception.getCode());
   }
 }

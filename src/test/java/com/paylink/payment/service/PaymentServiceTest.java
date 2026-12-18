@@ -1,6 +1,7 @@
 package com.paylink.payment.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -9,12 +10,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.paylink.payment.commission.service.AgentCommissionService;
+import com.paylink.payment.dto.BillInquiryRequest;
 import com.paylink.payment.dto.CreatePaymentRequest;
 import com.paylink.payment.dto.PaymentResponse;
+import com.paylink.payment.exception.BillInquiryException;
 import com.paylink.payment.fraud.PaymentValidationChain;
 import com.paylink.payment.model.Payment;
 import com.paylink.payment.model.PaymentStatus;
 import com.paylink.payment.port.BillerPort;
+import com.paylink.payment.port.BillerPort.BillerInquiryCommand;
+import com.paylink.payment.port.BillerPort.BillerInquiryResult;
 import com.paylink.payment.port.BillerPort.BillerOutcome;
 import com.paylink.payment.port.BillerPort.BillerPaymentCommand;
 import com.paylink.payment.port.BillerPort.BillerPaymentResult;
@@ -34,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -88,6 +94,92 @@ class PaymentServiceTest {
   }
 
   @Test
+  @DisplayName("Bill inquiry maps a biller BILL_NOT_FOUND response to BILL_NOT_FOUND")
+  void shouldMapBillNotFoundErrorCode() {
+    when(billerPort.inquire(any(BillerInquiryCommand.class)))
+        .thenReturn(
+            new BillerInquiryResult(
+                "ELECTROCO",
+                "ELECTRICITY_BILL",
+                "MTR-UNKNOWN",
+                null,
+                null,
+                false,
+                "BILL_NOT_FOUND",
+                "Unknown meter"));
+
+    assertThatThrownBy(
+            () ->
+                paymentService.inquireBill(
+                    new BillInquiryRequest("ELECTROCO", "ELECTRICITY_BILL", "MTR-UNKNOWN", null)))
+        .isInstanceOf(BillInquiryException.class)
+        .satisfies(
+            ex -> {
+              BillInquiryException billInquiryException = (BillInquiryException) ex;
+              assertThat(billInquiryException.getCode()).isEqualTo("BILL_NOT_FOUND");
+              assertThat(billInquiryException.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+              assertThat(billInquiryException.getMessage()).isEqualTo("Unknown meter");
+            });
+  }
+
+  @Test
+  @DisplayName("Bill inquiry preserves a biller BILLER_UNAVAILABLE error code")
+  void shouldPreserveBillerUnavailableErrorCode() {
+    when(billerPort.inquire(any(BillerInquiryCommand.class)))
+        .thenReturn(
+            new BillerInquiryResult(
+                "ELECTROCO",
+                "ELECTRICITY_BILL",
+                "MTR-1",
+                null,
+                null,
+                false,
+                "BILLER_UNAVAILABLE",
+                "Biller did not respond in time."));
+
+    assertThatThrownBy(
+            () ->
+                paymentService.inquireBill(
+                    new BillInquiryRequest("ELECTROCO", "ELECTRICITY_BILL", "MTR-1", null)))
+        .isInstanceOf(BillInquiryException.class)
+        .satisfies(
+            ex -> {
+              BillInquiryException billInquiryException = (BillInquiryException) ex;
+              assertThat(billInquiryException.getCode()).isEqualTo("BILLER_UNAVAILABLE");
+              assertThat(billInquiryException.getStatus())
+                  .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+            });
+  }
+
+  @Test
+  @DisplayName("Bill inquiry preserves a provider-specific biller error code")
+  void shouldPreserveProviderSpecificInquiryErrorCode() {
+    when(billerPort.inquire(any(BillerInquiryCommand.class)))
+        .thenReturn(
+            new BillerInquiryResult(
+                "AQUACO",
+                "WATER_BILL",
+                "ACC-BAD",
+                null,
+                null,
+                false,
+                "INVALID_ACCOUNT",
+                "Account is not recognized by AquaCo."));
+
+    assertThatThrownBy(
+            () ->
+                paymentService.inquireBill(
+                    new BillInquiryRequest("AQUACO", "WATER_BILL", "ACC-BAD", null)))
+        .isInstanceOf(BillInquiryException.class)
+        .satisfies(
+            ex -> {
+              BillInquiryException billInquiryException = (BillInquiryException) ex;
+              assertThat(billInquiryException.getCode()).isEqualTo("INVALID_ACCOUNT");
+              assertThat(billInquiryException.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+            });
+  }
+
+  @Test
   @DisplayName("Synchronous biller REFUSED transitions to FAILED and releases held funds once")
   void shouldReleaseHoldOnceWhenBillerRefusesSynchronously() {
     CreatePaymentRequest request =
@@ -113,6 +205,7 @@ class PaymentServiceTest {
     assertThat(response.id()).isEqualTo(101);
     assertThat(response.status()).isEqualTo(PaymentStatus.FAILED);
     assertThat(response.reasonCode()).isEqualTo("BILLER_REFUSED");
+    assertThat(storedPayment.get().isHoldReleased()).isTrue();
     verify(walletPort, times(1)).releaseHold(101);
     verify(walletPort, never()).captureHold(any());
   }

@@ -1,11 +1,15 @@
 package com.paylink.biller.config;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
 
 /**
  * Configuration for catalog routing, provider protocols and local mock billers.
@@ -13,15 +17,16 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * <p>No secret value is stored here. Credential fields are environment-variable names resolved by
  * the owning adapter at request time.
  */
+@Validated
 @ConfigurationProperties(prefix = "paylink.billers")
 public class BillerIntegrationProperties {
 
-  private Duration defaultTimeout = Duration.ofSeconds(10);
+  @NotNull private Duration defaultTimeout = Duration.ofSeconds(10);
   private Map<String, Provider> providers = new HashMap<>();
-  private ElectroCo electroco = new ElectroCo();
-  private AquaCo aquaco = new AquaCo();
-  private TopUpNet topupnet = new TopUpNet();
-  private Mock mock = new Mock();
+  @Valid private ElectroCo electroco = new ElectroCo();
+  @Valid private AquaCo aquaco = new AquaCo();
+  @Valid private TopUpNet topupnet = new TopUpNet();
+  @Valid private Mock mock = new Mock();
 
   public Duration getDefaultTimeout() {
     return defaultTimeout;
@@ -72,7 +77,8 @@ public class BillerIntegrationProperties {
   }
 
   public Provider provider(String providerCode) {
-    Provider provider = providers.get(providerCode.toUpperCase());
+    String key = providerCode == null ? "" : providerCode.trim().toUpperCase(java.util.Locale.ROOT);
+    Provider provider = providers.get(key);
     if (provider == null) {
       throw new IllegalArgumentException("No configuration for provider " + providerCode);
     }
@@ -420,7 +426,7 @@ public class BillerIntegrationProperties {
   /** Settings for the profile-gated local mock billers. */
   public static class Mock {
     private String scenario = "SUCCESS";
-    private long delayMillis = 0;
+    @PositiveOrZero private long delayMillis = 0;
 
     public String getScenario() {
       return scenario;

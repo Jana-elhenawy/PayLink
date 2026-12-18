@@ -14,7 +14,7 @@ import java.util.UUID;
 
 /** Catalog entry for one biller provider. Owned by the Biller Catalog module. */
 @Entity
-@Table(name = "BILLER")
+@Table(name = "biller")
 public class BillerEntity {
 
   @Id

@@ -13,7 +13,7 @@ import java.util.UUID;
 
 /** One service offered by a biller, with the information required by the payment flow. */
 @Entity
-@Table(name = "SERVICE")
+@Table(name = "service")
 public class BillerServiceEntity {
 
   @Id

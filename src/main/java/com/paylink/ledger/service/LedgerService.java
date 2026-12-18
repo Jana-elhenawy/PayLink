@@ -62,6 +62,11 @@ public class LedgerService {
   }
 
   @Transactional(readOnly = true)
+  public List<LedgerEntry> findEntriesByOperationId(UUID operationId) {
+    return ledgerEntryRepository.findByOperationId(operationId);
+  }
+
+  @Transactional(readOnly = true)
   public WalletBalanceResponse getBalances(Wallet wallet) {
     BigDecimal available =
         ledgerEntryRepository

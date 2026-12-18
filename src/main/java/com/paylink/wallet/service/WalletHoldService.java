@@ -3,12 +3,16 @@ package com.paylink.wallet.service;
 import com.paylink.audit.dto.AuditLogResponse;
 import com.paylink.audit.dto.RecordAuditCommand;
 import com.paylink.audit.service.AuditService;
+import com.paylink.domain.ledger.LedgerDirection;
+import com.paylink.domain.ledger.LedgerEntry;
+import com.paylink.domain.ledger.LedgerEntryType;
 import com.paylink.domain.wallet.Wallet;
 import com.paylink.domain.wallet.WalletHold;
 import com.paylink.domain.wallet.WalletHoldStatus;
 import com.paylink.domain.wallet.WalletStatus;
 import com.paylink.ledger.service.LedgerService;
 import com.paylink.wallet.dto.WalletBalanceResponse;
+import com.paylink.wallet.exception.IdempotencyException;
 import com.paylink.wallet.exception.InsufficientFundsException;
 import com.paylink.wallet.exception.InvalidAmountException;
 import com.paylink.wallet.exception.InvalidHoldStateException;
@@ -20,15 +24,20 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Atomic wallet hold reservation, release, and capture service (US-05, HC-3, HC-4, AC-25.8).
+ * Atomic, idempotent wallet hold reservation, release, and capture service (US-05, HC-3, HC-4,
+ * AC-25.8).
  *
- * <p>Uses pessimistic write locks ({@code UPDLOCK, ROWLOCK} in SQL Server) on {@link Wallet} and
- * {@link WalletHold} to prevent concurrent double-spends (HC-4) and state-transition races.
+ * <p>Uses caller-supplied operation IDs and pessimistic write locks ({@code UPDLOCK, ROWLOCK} in
+ * SQL Server) on {@link Wallet} and {@link WalletHold} to prevent concurrent double-spends (HC-4)
+ * and duplicate financial effects on retries.
  */
 @Service
 public class WalletHoldService implements WalletOperationsPort {
@@ -64,14 +73,35 @@ public class WalletHoldService implements WalletOperationsPort {
   @Override
   @Transactional
   public UUID reserveHold(
+      UUID operationId,
       Integer customerUserId,
       Integer paymentId,
       String paymentReference,
       BigDecimal totalAmount,
       String note) {
+    if (operationId == null) {
+      throw IdempotencyException.operationIdRequired();
+    }
     BigDecimal normalizedAmount = LedgerService.normalizePositiveAmount(totalAmount, "totalAmount");
     if (paymentReference == null || paymentReference.isBlank()) {
       throw new IllegalArgumentException("paymentReference is required");
+    }
+
+    Optional<WalletHold> existingByOp =
+        walletHoldRepository.findByHoldOperationIdForUpdate(operationId);
+    if (existingByOp.isPresent()) {
+      WalletHold hold = existingByOp.get();
+      if (!hold.getWallet().getUserAccount().getId().equals(customerUserId)
+          || !Objects.equals(hold.getPaymentId(), paymentId)
+          || !Objects.equals(hold.getPaymentReference(), paymentReference)
+          || hold.getAmount().compareTo(normalizedAmount) != 0) {
+        throw IdempotencyException.payloadMismatch();
+      }
+      return operationId;
+    }
+
+    if (walletHoldRepository.existsByAnyOperationId(operationId)) {
+      throw IdempotencyException.payloadMismatch();
     }
 
     Wallet wallet =
@@ -83,12 +113,18 @@ public class WalletHoldService implements WalletOperationsPort {
       throw new InvalidHoldStateException("Wallet is not ACTIVE: " + wallet.getStatus());
     }
 
+    Optional<WalletHold> existingByRef =
+        walletHoldRepository.findByPaymentReferenceForUpdate(paymentReference);
+    if (existingByRef.isPresent() && existingByRef.get().getStatus() == WalletHoldStatus.HELD) {
+      throw new InvalidHoldStateException(
+          "An active HELD reservation already exists for paymentReference=" + paymentReference);
+    }
+
     WalletBalanceResponse balances = ledgerService.getBalances(wallet);
     if (balances.availableBalance().compareTo(normalizedAmount) < 0) {
       throw InsufficientFundsException.wallet();
     }
 
-    UUID operationId = UUID.randomUUID();
     LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
 
     AuditLogResponse audit =
@@ -125,7 +161,28 @@ public class WalletHoldService implements WalletOperationsPort {
 
   @Override
   @Transactional
-  public UUID releaseHold(String paymentReference, String reason) {
+  public UUID releaseHold(UUID operationId, String paymentReference, String reason) {
+    if (operationId == null) {
+      throw IdempotencyException.operationIdRequired();
+    }
+    if (paymentReference == null || paymentReference.isBlank()) {
+      throw new IllegalArgumentException("paymentReference is required");
+    }
+
+    Optional<WalletHold> existingByOp =
+        walletHoldRepository.findByReleaseOperationIdForUpdate(operationId);
+    if (existingByOp.isPresent()) {
+      WalletHold existing = existingByOp.get();
+      if (!Objects.equals(existing.getPaymentReference(), paymentReference)) {
+        throw IdempotencyException.payloadMismatch();
+      }
+      return operationId;
+    }
+
+    if (walletHoldRepository.existsByAnyOperationId(operationId)) {
+      throw IdempotencyException.payloadMismatch();
+    }
+
     WalletHold hold =
         walletHoldRepository
             .findByPaymentReferenceForUpdate(paymentReference)
@@ -144,7 +201,6 @@ public class WalletHoldService implements WalletOperationsPort {
             .orElseThrow(
                 () -> new WalletNotFoundException("Wallet not found: " + hold.getWallet().getId()));
 
-    UUID operationId = UUID.randomUUID();
     LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
     String auditReason =
         (reason != null && !reason.isBlank()) ? reason : "Hold released for " + paymentReference;
@@ -179,18 +235,43 @@ public class WalletHoldService implements WalletOperationsPort {
   @Override
   @Transactional
   public UUID captureHold(
+      UUID operationId,
       String paymentReference,
       BigDecimal billAmount,
       BigDecimal feeAmount,
       Integer agentUserId,
       BigDecimal commissionAmount,
       String reason) {
+    if (operationId == null) {
+      throw IdempotencyException.operationIdRequired();
+    }
+    if (paymentReference == null || paymentReference.isBlank()) {
+      throw new IllegalArgumentException("paymentReference is required");
+    }
     BigDecimal normalizedBill = LedgerService.normalizePositiveAmount(billAmount, "billAmount");
     BigDecimal normalizedFee = LedgerService.normalizeNonNegativeAmount(feeAmount, "feeAmount");
     BigDecimal normalizedCommission =
         commissionAmount != null
             ? LedgerService.normalizeNonNegativeAmount(commissionAmount, "commissionAmount")
             : BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
+    BigDecimal expectedTotal = normalizedBill.add(normalizedFee);
+
+    Optional<WalletHold> existingByOp =
+        walletHoldRepository.findByCaptureOperationIdForUpdate(operationId);
+    if (existingByOp.isPresent()) {
+      WalletHold existing = existingByOp.get();
+      if (!Objects.equals(existing.getPaymentReference(), paymentReference)
+          || existing.getAmount().compareTo(expectedTotal) != 0
+          || !captureLedgerMatches(
+              operationId, normalizedBill, normalizedFee, agentUserId, normalizedCommission)) {
+        throw IdempotencyException.payloadMismatch();
+      }
+      return operationId;
+    }
+
+    if (walletHoldRepository.existsByAnyOperationId(operationId)) {
+      throw IdempotencyException.payloadMismatch();
+    }
 
     WalletHold hold =
         walletHoldRepository
@@ -204,7 +285,6 @@ public class WalletHoldService implements WalletOperationsPort {
           "Hold for paymentReference=" + paymentReference + " is already " + hold.getStatus());
     }
 
-    BigDecimal expectedTotal = normalizedBill.add(normalizedFee);
     if (hold.getAmount().compareTo(expectedTotal) != 0) {
       throw new InvalidAmountException(
           "Captured bill+fee ("
@@ -228,7 +308,6 @@ public class WalletHoldService implements WalletOperationsPort {
                           "Agent wallet not found for user " + agentUserId));
     }
 
-    UUID operationId = UUID.randomUUID();
     LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
     String auditReason =
         (reason != null && !reason.isBlank()) ? reason : "Hold captured for " + paymentReference;
@@ -266,5 +345,58 @@ public class WalletHoldService implements WalletOperationsPort {
         auditReason);
 
     return operationId;
+  }
+
+  private boolean captureLedgerMatches(
+      UUID operationId,
+      BigDecimal billAmount,
+      BigDecimal feeAmount,
+      Integer agentUserId,
+      BigDecimal commissionAmount) {
+    List<LedgerEntry> entries = ledgerService.findEntriesByOperationId(operationId);
+    if (entries.isEmpty()) {
+      return false;
+    }
+
+    BigDecimal recordedBill =
+        entries.stream()
+            .filter(
+                e ->
+                    e.getEntryType() == LedgerEntryType.PAYMENT_CAPTURE
+                        && e.getDirection() == LedgerDirection.CREDIT
+                        && e.getSystemAccount() != null
+                        && LedgerService.CODE_BILLER_CLEARING.equals(
+                            e.getSystemAccount().getAccountCode()))
+            .map(LedgerEntry::getAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+    BigDecimal recordedFee =
+        entries.stream()
+            .filter(
+                e ->
+                    e.getEntryType() == LedgerEntryType.FEE_INCOME
+                        && e.getDirection() == LedgerDirection.CREDIT)
+            .map(LedgerEntry::getAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+    Optional<LedgerEntry> agentCredit =
+        entries.stream()
+            .filter(
+                e ->
+                    e.getEntryType() == LedgerEntryType.AGENT_COMMISSION
+                        && e.getDirection() == LedgerDirection.CREDIT
+                        && e.getWallet() != null)
+            .findFirst();
+
+    if (recordedBill.compareTo(billAmount) != 0 || recordedFee.compareTo(feeAmount) != 0) {
+      return false;
+    }
+
+    if (commissionAmount.compareTo(BigDecimal.ZERO) > 0) {
+      return agentCredit.isPresent()
+          && agentCredit.get().getAmount().compareTo(commissionAmount) == 0
+          && Objects.equals(agentCredit.get().getWallet().getUserAccount().getId(), agentUserId);
+    }
+    return agentCredit.isEmpty();
   }
 }

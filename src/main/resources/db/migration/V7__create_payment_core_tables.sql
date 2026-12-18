@@ -18,6 +18,7 @@ CREATE TABLE payments (
     total_amount DECIMAL(18, 2) NOT NULL,
     status VARCHAR(30) NOT NULL,
     hold_reference VARCHAR(64) NULL,
+    hold_released BIT NOT NULL CONSTRAINT df_payments_hold_released DEFAULT 0,
     biller_transaction_reference VARCHAR(100) NULL,
     biller_error_code VARCHAR(64) NULL,
     reason_code VARCHAR(64) NULL,
