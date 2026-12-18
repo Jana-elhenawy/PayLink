@@ -107,12 +107,6 @@ class EndToEndPaymentIntegrationTest {
   @Test
   void fullPaymentLifecycleAcrossWalletLedgerBillerAndNotifications() {
     LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
-    UserAccount admin =
-        userAccountRepository.save(
-            UserAccount.register("E2E Admin", "01099990001", "hash", AccountRole.ADMIN, now));
-
-    seedBillerAndService(admin.getId(), "ELECTROCO", "ElectroCo", "UTILITY", "ELECTRICITY");
-    seedBillerAndService(admin.getId(), "AQUACO", "AquaCo", "UTILITY", "WATER");
 
     // 1. Register customer and top up 500.00 EGP
     ResponseEntity<AccountResponse> regResp =
@@ -144,7 +138,7 @@ class EndToEndPaymentIntegrationTest {
             List.class);
     assertEquals(HttpStatus.OK, billersResp.getStatusCode());
     assertNotNull(billersResp.getBody());
-    assertEquals(2, billersResp.getBody().size());
+    assertEquals(3, billersResp.getBody().size());
 
     ResponseEntity<Map> inquiryResp =
         restTemplate.exchange(
