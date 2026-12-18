@@ -217,7 +217,7 @@
       </div>
       <label for="billerSelect">Biller Service</label>
       <select id="billerSelect">
-        <option value="">Load billers from /api/billers...</option>
+        <option value="">Load billers from /api/v1/billers...</option>
       </select>
       <button type="button" class="secondary" onclick="loadBillers()">Load Active Billers</button>
 
@@ -400,58 +400,121 @@
     }
 
     async function loadBillers() {
-      const res = await apiFetch("/api/billers");
+      const res = await apiFetch("/api/v1/billers");
       if (!res.ok) {
-        showStatus("paymentStatus", "warn", `Biller Catalog endpoint (/api/billers) returned ${res.status} (${res.body?.code || "NOT_AVAILABLE"}). Pending Amgad/Mazen module merge.`);
+        showStatus("paymentStatus", "err", `${res.body?.code || res.status}: ${res.body?.message || "Unable to load active billers"}`);
         return;
       }
       const sel = document.getElementById("billerSelect");
-      const list = Array.isArray(res.body) ? res.body : (res.body?.content || []);
+      const billers = Array.isArray(res.body) ? res.body : [];
       const options = document.createDocumentFragment();
-      for (const b of list) {
+      let serviceCount = 0;
+      for (const b of billers) {
+        const services = Array.isArray(b.services) ? b.services : [];
+        for (const s of services) {
+          const opt = document.createElement("option");
+          opt.value = `${b.billerCode}::${s.serviceCode}`;
+          opt.textContent = `${b.billerName} — ${s.serviceName} (${s.serviceCode})`;
+          options.appendChild(opt);
+          serviceCount++;
+        }
+      }
+      if (serviceCount === 0) {
         const opt = document.createElement("option");
-        opt.value = b.id != null ? String(b.id) : (b.code != null ? String(b.code) : "");
-        opt.textContent = b.name != null ? String(b.name) : "";
+        opt.value = "";
+        opt.textContent = "No active biller services found";
         options.appendChild(opt);
       }
       sel.replaceChildren(options);
-      showStatus("paymentStatus", "ok", `Loaded ${list.length} active biller services.`);
+      showStatus("paymentStatus", "ok", `Loaded ${serviceCount} active biller services across ${billers.length} billers.`);
+    }
+
+    function selectedBillerService() {
+      const val = document.getElementById("billerSelect").value;
+      if (!val || !val.includes("::")) {
+        return null;
+      }
+      const [billerCode, serviceCode] = val.split("::", 2);
+      return { billerCode, serviceCode };
     }
 
     async function runInquiry() {
-      const serviceId = document.getElementById("billerSelect").value;
-      const accountNumber = document.getElementById("billAccount").value.trim();
-      const res = await apiFetch("/api/payments/inquiry", {
-        method: "POST",
-        body: JSON.stringify({ serviceId, accountNumber })
-      });
-      if (!res.ok) {
-        showStatus("paymentStatus", "warn", `Bill Inquiry (/api/payments/inquiry) returned ${res.status} (${res.body?.code || "NOT_AVAILABLE"}). Pending Mazen/Amgad integration.`);
+      const selected = selectedBillerService();
+      if (!selected) {
+        showStatus("paymentStatus", "err", "Load and select an active biller service first.");
         return;
       }
-      showStatus("paymentStatus", "ok", `Amount: ${res.body.amount} | Fee: ${res.body.fee} | Total: ${res.body.total}`);
+      const accountIdentifier = document.getElementById("billAccount").value.trim();
+      const amountRaw = document.getElementById("billAmount").value;
+      const payload = {
+        billerCode: selected.billerCode,
+        serviceCode: selected.serviceCode,
+        accountIdentifier
+      };
+      if (amountRaw) {
+        payload.amount = Number(amountRaw);
+      }
+      const res = await apiFetch("/api/v1/payments/inquiries", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        showStatus("paymentStatus", "err", `${res.body?.code || res.status}: ${res.body?.message || "Bill inquiry failed"}`);
+        return;
+      }
+      if (res.body.billAmount != null) {
+        document.getElementById("billAmount").value = Number(res.body.billAmount).toFixed(2);
+      }
+      showStatus(
+        "paymentStatus",
+        "ok",
+        `Amount: ${Number(res.body.billAmount).toFixed(2)} ${res.body.currency || "EGP"} | Fee: ${Number(res.body.fee).toFixed(2)} | Total: ${Number(res.body.totalAmount).toFixed(2)}`
+      );
     }
 
     async function submitPayment() {
-      const serviceId = document.getElementById("billerSelect").value;
-      const accountNumber = document.getElementById("billAccount").value.trim();
-      const amount = document.getElementById("billAmount").value;
-      const res = await apiFetch("/api/payments", {
+      const selected = selectedBillerService();
+      if (!selected) {
+        showStatus("paymentStatus", "err", "Load and select an active biller service first.");
+        return;
+      }
+      const userId = Number(document.getElementById("callerIdInput").value);
+      let walletId = Number(document.getElementById("walletIdVal").textContent);
+      if (!walletId) {
+        const wal = await apiFetch("/api/wallets/me");
+        if (wal.ok && wal.body?.walletId) {
+          walletId = Number(wal.body.walletId);
+        }
+      }
+      if (!userId || !walletId) {
+        showStatus("paymentStatus", "err", "Set X-Caller-Id and load wallet first.");
+        return;
+      }
+      const accountIdentifier = document.getElementById("billAccount").value.trim();
+      const amountRaw = document.getElementById("billAmount").value;
+      const res = await apiFetch("/api/v1/payments", {
         method: "POST",
         headers: { "Idempotency-Key": "pay-" + crypto.randomUUID() },
-        body: JSON.stringify({ serviceId, accountNumber, amount: amount ? Number(amount) : null })
+        body: JSON.stringify({
+          userId,
+          walletId,
+          billerCode: selected.billerCode,
+          serviceCode: selected.serviceCode,
+          accountIdentifier,
+          amount: amountRaw ? Number(amountRaw) : null
+        })
       });
       if (!res.ok) {
-        showStatus("paymentStatus", "warn", `Payment endpoint (/api/payments) returned ${res.status} (${res.body?.code || "NOT_AVAILABLE"}). Pending Mazen's Payment Processing module.`);
+        showStatus("paymentStatus", "err", `${res.body?.code || res.status}: ${res.body?.message || "Payment failed"}`);
         return;
       }
       const st = res.body.status;
       if (st === "UNKNOWN" || st === "Unknown") {
-        showStatus("paymentStatus", "warn", `Payment status: UNKNOWN (being processed). Funds remain HELD and will not be auto-refunded. Ref: ${res.body.paymentReference}`);
+        showStatus("paymentStatus", "warn", `Payment status: UNKNOWN (being processed). Funds remain HELD and will not be auto-refunded. Ref: ${res.body.reference}`);
       } else if (st === "FAILED" || st === "Failed" || st === "REJECTED" || st === "Rejected") {
-        showStatus("paymentStatus", "err", `Payment ${st}: ${res.body.reason || "Declined"}. Ref: ${res.body.paymentReference}`);
+        showStatus("paymentStatus", "err", `Payment ${st}: ${res.body.reasonMessage || "Declined"}. Ref: ${res.body.reference}`);
       } else {
-        showStatus("paymentStatus", "ok", `Payment ${st}. Ref: ${res.body.paymentReference}`);
+        showStatus("paymentStatus", "ok", `Payment ${st}. Ref: ${res.body.reference}`);
       }
       await loadWalletAndHistory();
     }

@@ -181,10 +181,15 @@ class OpenApiDocumentationTest {
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
 
+    mockMvc.perform(get("/")).andExpect(status().isOk());
+
     mockMvc
-        .perform(get("/"))
+        .perform(get("/index.html"))
         .andExpect(status().isOk())
-        .andExpect(content().string(not(containsString("innerHTML"))));
+        .andExpect(content().string(not(containsString("innerHTML"))))
+        .andExpect(content().string(containsString("/api/v1/billers")))
+        .andExpect(content().string(containsString("/api/v1/payments/inquiries")))
+        .andExpect(content().string(not(containsString("/api/payments/inquiry"))));
 
     mockMvc
         .perform(get("/non-existent-endpoint"))
