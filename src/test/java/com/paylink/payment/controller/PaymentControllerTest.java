@@ -374,6 +374,191 @@ class PaymentControllerTest {
         .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
   }
 
+  @Test
+  @DisplayName("Agent cannot create payment without agentId (403 ACCESS_DENIED)")
+  void shouldRejectAgentPaymentWithMissingAgentId() throws Exception {
+    mockCaller(77, AccountRole.AGENT);
+    mockMvc
+        .perform(
+            post("/api/v1/payments")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, 77)
+                .header("Idempotency-Key", "agent-missing-id")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(paymentRequestBody()))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+    verifyNoInteractions(paymentService);
+  }
+
+  @Test
+  @DisplayName("Agent cannot create payment using another agent's ID (403 ACCESS_DENIED)")
+  void shouldRejectAgentPaymentWithDifferentAgentId() throws Exception {
+    mockCaller(77, AccountRole.AGENT);
+    mockMvc
+        .perform(
+            post("/api/v1/payments")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, 77)
+                .header("Idempotency-Key", "agent-spoof-id")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {
+                      "userId": 1,
+                      "walletId": 10,
+                      "agentId": 88,
+                      "agentWalletId": 880,
+                      "billerCode": "ELECTROCO",
+                      "serviceCode": "ELECTRICITY_BILL",
+                      "accountIdentifier": "MTR-123",
+                      "amount": 100.00
+                    }
+                    """))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+    verifyNoInteractions(paymentService);
+  }
+
+  @Test
+  @DisplayName("Agent can read their own payment and status, but not another agent's payment")
+  void shouldEnforceAgentReadOwnershipOnPaymentAndStatus() throws Exception {
+    mockCaller(77, AccountRole.AGENT);
+    PaymentResponse ownPayment =
+        new PaymentResponse(
+            201,
+            "PAY-AGT-201",
+            "idem-201",
+            1,
+            10,
+            77,
+            770,
+            "ELECTROCO",
+            "ELECTRICITY_BILL",
+            "MTR-123",
+            new BigDecimal("100.00"),
+            new BigDecimal("2.50"),
+            new BigDecimal("102.50"),
+            "EGP",
+            PaymentStatus.COMPLETED,
+            null,
+            null,
+            Instant.now(),
+            Instant.now());
+    PaymentResponse otherAgentPayment =
+        new PaymentResponse(
+            202,
+            "PAY-AGT-202",
+            "idem-202",
+            1,
+            10,
+            88,
+            880,
+            "ELECTROCO",
+            "ELECTRICITY_BILL",
+            "MTR-123",
+            new BigDecimal("100.00"),
+            new BigDecimal("2.50"),
+            new BigDecimal("102.50"),
+            "EGP",
+            PaymentStatus.COMPLETED,
+            null,
+            null,
+            Instant.now(),
+            Instant.now());
+    PaymentStatusResponse statusResp =
+        new PaymentStatusResponse(
+            201, "PAY-AGT-201", PaymentStatus.COMPLETED, null, null, Instant.now(), List.of());
+
+    when(paymentService.getPaymentById(201)).thenReturn(ownPayment);
+    when(paymentService.getPaymentByReference("PAY-AGT-201")).thenReturn(ownPayment);
+    when(paymentService.getPaymentStatusById(201)).thenReturn(statusResp);
+    when(paymentService.getPaymentStatusByReference("PAY-AGT-201")).thenReturn(statusResp);
+    when(paymentService.getPaymentById(202)).thenReturn(otherAgentPayment);
+    when(paymentService.getPaymentByReference("PAY-AGT-202")).thenReturn(otherAgentPayment);
+
+    mockMvc
+        .perform(get("/api/v1/payments/201").header(HeaderCurrentUserProvider.CALLER_ID_HEADER, 77))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(201));
+
+    mockMvc
+        .perform(
+            get("/api/v1/payments/201/status")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, 77))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(201));
+
+    mockMvc
+        .perform(
+            get("/api/v1/payments/reference/PAY-AGT-201/status")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, 77))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(201));
+
+    mockMvc
+        .perform(get("/api/v1/payments/202").header(HeaderCurrentUserProvider.CALLER_ID_HEADER, 77))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+    mockMvc
+        .perform(
+            get("/api/v1/payments/reference/PAY-AGT-202")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, 77))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+    mockMvc
+        .perform(
+            get("/api/v1/payments/202/status")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, 77))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+    mockMvc
+        .perform(
+            get("/api/v1/payments/reference/PAY-AGT-202/status")
+                .header(HeaderCurrentUserProvider.CALLER_ID_HEADER, 77))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+  }
+
+  @Test
+  @DisplayName("Support can read any payment and status, while Admin is denied")
+  void shouldAllowSupportReadAndDenyAdmin() throws Exception {
+    mockCaller(30, AccountRole.SUPPORT);
+    mockCaller(40, AccountRole.ADMIN);
+
+    when(paymentService.getPaymentById(101))
+        .thenReturn(
+            new PaymentResponse(
+                101,
+                "PAY-GET-101",
+                "idem-101",
+                1,
+                10,
+                "ELECTROCO",
+                "ELECTRICITY_BILL",
+                "MTR-123",
+                new BigDecimal("100.00"),
+                new BigDecimal("2.50"),
+                new BigDecimal("102.50"),
+                "EGP",
+                PaymentStatus.COMPLETED,
+                null,
+                null,
+                Instant.now(),
+                Instant.now()));
+
+    mockMvc
+        .perform(get("/api/v1/payments/101").header(HeaderCurrentUserProvider.CALLER_ID_HEADER, 30))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(101));
+
+    mockMvc
+        .perform(get("/api/v1/payments/101").header(HeaderCurrentUserProvider.CALLER_ID_HEADER, 40))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+  }
+
   private static String paymentRequestBody() {
     return """
         {

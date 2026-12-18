@@ -116,14 +116,18 @@ public class PaymentController {
       HttpServletRequest httpRequest) {
     CurrentUser caller = (CurrentUser) httpRequest.getAttribute(CurrentUser.REQUEST_ATTRIBUTE);
     if (caller != null) {
-      if (caller.role() == AccountRole.CUSTOMER && !caller.userId().equals(request.userId())) {
-        throw new AccessDeniedException(
-            "Customers can only initiate payments for their own account.");
+      if (caller.role() == AccountRole.CUSTOMER) {
+        if (!caller.userId().equals(request.userId())) {
+          throw new AccessDeniedException(
+              "Customers can only initiate payments for their own account.");
+        }
+        if (request.agentId() != null || request.agentWalletId() != null) {
+          throw new AccessDeniedException(
+              "Customers cannot specify agent attribution on self-service payments.");
+        }
       }
-      if (caller.role() == AccountRole.AGENT
-          && request.agentId() != null
-          && !caller.userId().equals(request.agentId())) {
-        throw new AccessDeniedException("Agent caller ID does not match agentId.");
+      if (caller.role() == AccountRole.AGENT && !caller.userId().equals(request.agentId())) {
+        throw new AccessDeniedException("Agent caller must specify a matching agentId.");
       }
     }
     CreatePaymentRequest effectiveRequest = resolveIdempotencyKey(headerIdempotencyKey, request);
@@ -144,7 +148,7 @@ public class PaymentController {
       @Parameter(description = "Payment id", required = true) @PathVariable Integer id,
       HttpServletRequest httpRequest) {
     PaymentResponse response = paymentService.getPaymentById(id);
-    enforceReadOwnership(httpRequest, response.userId());
+    enforceReadOwnership(httpRequest, response.userId(), response.agentId());
     return ResponseEntity.ok(response);
   }
 
@@ -164,7 +168,7 @@ public class PaymentController {
       @Parameter(description = "Payment reference", required = true) @PathVariable String reference,
       HttpServletRequest httpRequest) {
     PaymentResponse response = paymentService.getPaymentByReference(reference);
-    enforceReadOwnership(httpRequest, response.userId());
+    enforceReadOwnership(httpRequest, response.userId(), response.agentId());
     return ResponseEntity.ok(response);
   }
 
@@ -184,8 +188,10 @@ public class PaymentController {
       @Parameter(description = "Payment id", required = true) @PathVariable Integer id,
       HttpServletRequest httpRequest) {
     CurrentUser caller = (CurrentUser) httpRequest.getAttribute(CurrentUser.REQUEST_ATTRIBUTE);
-    if (caller != null && caller.role() == AccountRole.CUSTOMER) {
-      enforceReadOwnership(httpRequest, paymentService.getPaymentById(id).userId());
+    if (caller != null
+        && (caller.role() == AccountRole.CUSTOMER || caller.role() == AccountRole.AGENT)) {
+      PaymentResponse payment = paymentService.getPaymentById(id);
+      enforceReadOwnership(httpRequest, payment.userId(), payment.agentId());
     }
     return ResponseEntity.ok(paymentService.getPaymentStatusById(id));
   }
@@ -206,17 +212,24 @@ public class PaymentController {
       @Parameter(description = "Payment reference", required = true) @PathVariable String reference,
       HttpServletRequest httpRequest) {
     CurrentUser caller = (CurrentUser) httpRequest.getAttribute(CurrentUser.REQUEST_ATTRIBUTE);
-    if (caller != null && caller.role() == AccountRole.CUSTOMER) {
-      enforceReadOwnership(httpRequest, paymentService.getPaymentByReference(reference).userId());
+    if (caller != null
+        && (caller.role() == AccountRole.CUSTOMER || caller.role() == AccountRole.AGENT)) {
+      PaymentResponse payment = paymentService.getPaymentByReference(reference);
+      enforceReadOwnership(httpRequest, payment.userId(), payment.agentId());
     }
     return ResponseEntity.ok(paymentService.getPaymentStatusByReference(reference));
   }
 
-  private static void enforceReadOwnership(HttpServletRequest httpRequest, Integer ownerUserId) {
+  private static void enforceReadOwnership(
+      HttpServletRequest httpRequest, Integer ownerUserId, Integer agentId) {
     CurrentUser caller = (CurrentUser) httpRequest.getAttribute(CurrentUser.REQUEST_ATTRIBUTE);
-    if (caller != null
-        && caller.role() == AccountRole.CUSTOMER
-        && !caller.userId().equals(ownerUserId)) {
+    if (caller == null) {
+      return;
+    }
+    if (caller.role() == AccountRole.CUSTOMER && !caller.userId().equals(ownerUserId)) {
+      throw new AccessDeniedException("Access denied to payment.");
+    }
+    if (caller.role() == AccountRole.AGENT && !caller.userId().equals(agentId)) {
       throw new AccessDeniedException("Access denied to payment.");
     }
   }
