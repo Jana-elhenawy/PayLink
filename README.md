@@ -143,11 +143,53 @@ Never commit `.env` or real credentials.
    ```bash
    docker compose up -d sqlserver db-init
    ```
-2. Run `PayLinkApplication` in IntelliJ IDEA (or via Maven):
+2. Run `PayLinkApplication` in IntelliJ IDEA (or via Maven) with the biller and local mock-biller profiles:
    ```bash
-   mvn spring-boot:run
+   mvn spring-boot:run "-Dspring-boot.run.profiles=billers,mock-billers"
    ```
 3. Open `http://localhost:8080/` (Minimal UI) or `http://localhost:8080/swagger-ui/index.html` (Swagger UI).
+
+---
+
+## 10b. Seeded Biller Catalog & Swagger Verification
+
+Flyway migration `V44__seed_biller_catalog.sql` idempotently seeds the three active demo billers and services on startup (without duplicating existing rows and without storing credentials):
+
+| Biller Code | Biller Name | Type | Provider / Adapter | Service Code | Service Name | Category | Required Fields | Min–Max (EGP) | Inquiry Supported |
+|---|---|---|---|---|---|---|---|---|---|
+| `ELECTROCO` | ElectroCo | `UTILITY` | `ELECTROCO` (`ElectroCoAdapter`, REST/JSON v2) | `ELECTRICITY` | Electricity Bill | `UTILITY` | `["METER_NUMBER"]` | `5.00` – `10000.00` | `true` |
+| `AQUACO` | AquaCo | `UTILITY` | `AQUACO` (`AquaCoAdapter`, SOAP/XML) | `WATER` | Water Bill | `UTILITY` | `["ACCOUNT_NUMBER"]` | `5.00` – `10000.00` | `true` |
+| `TOPUPNET` | TopUpNet | `MOBILE` | `TOPUPNET` (`TopUpNetAdapter`, REST/JSON) | `MOBILE_TOPUP` | Mobile Top-up | `MOBILE_TOPUP` | `["MOBILE_NUMBER"]` | `5.00` – `1000.00` | `false` |
+
+### Verifying the Catalog via Swagger / HTTP
+- **Public Catalog (`CUSTOMER` or `AGENT` role via `X-Caller-Id`):**
+  ```bash
+  curl -H "X-Caller-Id: 1" http://localhost:8080/api/v1/billers
+  curl -H "X-Caller-Id: 1" http://localhost:8080/api/v1/billers/ELECTROCO/services/ELECTRICITY
+  ```
+- **Swagger UI:** Open `http://localhost:8080/swagger-ui/index.html`, select the **Billers** group, click **Authorize** (`CallerIdAuth` = customer or agent `userId`), and execute `GET /api/v1/billers`.
+- **Admin Catalog Management (`ADMIN` role required via `X-Caller-Id`):**
+  - `POST /api/v1/admin/billers` (create biller) and `POST /api/v1/admin/billers/{billerCode}/services` (create service) require an `ADMIN` caller.
+  - Example manual `CreateBillerRequest` / `CreateServiceRequest` payloads (e.g. adding a new biller):
+    ```json
+    {
+      "billerCode": "ELECTROCO",
+      "billerName": "ElectroCo",
+      "billerType": "UTILITY",
+      "providerCode": "ELECTROCO"
+    }
+    ```
+    ```json
+    {
+      "serviceCode": "ELECTRICITY",
+      "serviceName": "Electricity Bill",
+      "serviceCategory": "UTILITY",
+      "requiredFields": ["METER_NUMBER"],
+      "minAmount": 5.00,
+      "maxAmount": 10000.00,
+      "inquirySupported": true
+    }
+    ```
 
 ---
 
