@@ -53,6 +53,8 @@ class OpenApiDocumentationTest {
           "GET /api/v1/payments/reference/{reference}/status",
           "POST /api/v1/payments/{id}/refund",
           "GET /api/v1/billers",
+          "GET /api/v1/admin/billers",
+          "GET /api/v1/admin/billers/{billerCode}",
           "GET /api/v1/billers/{billerCode}",
           "GET /api/v1/billers/{billerCode}/services/{serviceCode}",
           "POST /api/v1/admin/billers",
@@ -187,6 +189,13 @@ class OpenApiDocumentationTest {
         .perform(get("/index.html"))
         .andExpect(status().isOk())
         .andExpect(content().string(not(containsString("innerHTML"))))
+        .andExpect(content().string(containsString("/app.js")))
+        .andExpect(content().string(not(containsString("/api/v1/billers"))));
+
+    // API routes are implemented in the external JavaScript bundle, not the HTML shell.
+    mockMvc
+        .perform(get("/app.js"))
+        .andExpect(status().isOk())
         .andExpect(content().string(containsString("/api/v1/billers")))
         .andExpect(content().string(containsString("/api/v1/payments/inquiries")))
         .andExpect(content().string(not(containsString("/api/payments/inquiry"))));
