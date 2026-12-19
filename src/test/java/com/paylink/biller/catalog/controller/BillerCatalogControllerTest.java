@@ -68,7 +68,8 @@ class BillerCatalogControllerTest {
                             List.of("METER"),
                             new BigDecimal("10.00"),
                             new BigDecimal("500.00"),
-                            true, true)))));
+                            true,
+                            true)))));
 
     customerMvc
         .perform(get("/api/v1/billers"))
@@ -93,7 +94,8 @@ class BillerCatalogControllerTest {
                 List.of("METER"),
                 BigDecimal.TEN,
                 new BigDecimal("500.00"),
-                true, true));
+                true,
+                true));
 
     customerMvc
         .perform(get("/api/v1/billers/ELECTRO/services/ELECTRICITY"))
@@ -132,7 +134,9 @@ class BillerCatalogControllerTest {
   @Test
   void getsSingleActiveBillerAndMapsCatalogErrors() throws Exception {
     when(catalogService.getActiveBiller("ELECTRO"))
-        .thenReturn(new BillerCatalogResponse("ELECTRO", "ElectroCo", "UTILITY", "ELECTROCO", true, List.of()));
+        .thenReturn(
+            new BillerCatalogResponse(
+                "ELECTRO", "ElectroCo", "UTILITY", "ELECTROCO", true, List.of()));
     when(catalogService.getActiveBiller("DISABLED"))
         .thenThrow(BillerCatalogException.disabled("DISABLED"));
     when(catalogService.getActiveBiller("MISSING"))
@@ -158,10 +162,13 @@ class BillerCatalogControllerTest {
   @Test
   void adminCreateBillerAndUpdateBillerSucceedAndValidateProviderCode() throws Exception {
     when(catalogService.createBiller(any()))
-        .thenReturn(new BillerCatalogResponse("ELECTRO", "ElectroCo", "UTILITY", "ELECTROCO", true, List.of()));
+        .thenReturn(
+            new BillerCatalogResponse(
+                "ELECTRO", "ElectroCo", "UTILITY", "ELECTROCO", true, List.of()));
     when(catalogService.updateBiller(eq("ELECTRO"), any()))
         .thenReturn(
-            new BillerCatalogResponse("ELECTRO", "ElectroCo Updated", "UTILITY", "ELECTROCO", true, List.of()));
+            new BillerCatalogResponse(
+                "ELECTRO", "ElectroCo Updated", "UTILITY", "ELECTROCO", true, List.of()));
 
     adminMvc
         .perform(
@@ -227,7 +234,8 @@ class BillerCatalogControllerTest {
             List.of("METER"),
             new BigDecimal("10.00"),
             new BigDecimal("500.00"),
-            true, true);
+            true,
+            true);
     when(catalogService.createService(eq("ELECTRO"), any())).thenReturn(created);
     when(catalogService.updateService(eq("ELECTRO"), eq("ELECTRICITY"), any())).thenReturn(created);
 

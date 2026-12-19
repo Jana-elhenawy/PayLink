@@ -71,6 +71,7 @@ public class BillerCatalogService {
   public BillerServiceCatalogResponse getActiveService(String billerCode, String serviceCode) {
     return toServiceResponse(requireActiveService(normalize(billerCode), normalize(serviceCode)));
   }
+
   /**
    * Returns routing for status re-query of an already initiated payment.
    *
