@@ -18,7 +18,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -40,6 +42,49 @@ public class BillerCatalogAdminController {
 
   public BillerCatalogAdminController(BillerCatalogService catalogService) {
     this.catalogService = catalogService;
+  }
+
+  @Operation(
+      summary = "List all billers",
+      description = "Returns all billers including inactive ones, with their services. ADMIN only.")
+  @ApiResponses({
+    @ApiResponse(responseCode = "200", description = "Billers returned"),
+    @ApiResponse(
+        responseCode = "401",
+        description = "AUTHENTICATION_REQUIRED — missing or invalid X-Caller-Id",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "ACCESS_DENIED — caller role is not ADMIN",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+  })
+  @GetMapping
+  public List<BillerCatalogResponse> listAll() {
+    return catalogService.listAll();
+  }
+
+  @Operation(
+      summary = "Get biller by code",
+      description = "Returns a biller (including inactive) and its services. ADMIN only.")
+  @ApiResponses({
+    @ApiResponse(responseCode = "200", description = "Biller returned"),
+    @ApiResponse(
+        responseCode = "401",
+        description = "AUTHENTICATION_REQUIRED — missing or invalid X-Caller-Id",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "ACCESS_DENIED — caller role is not ADMIN",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
+    @ApiResponse(
+        responseCode = "404",
+        description = "BILLER_NOT_FOUND — billerCode not found",
+        content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+  })
+  @GetMapping("/{billerCode}")
+  public BillerCatalogResponse getBiller(
+      @Parameter(description = "Biller code", required = true) @PathVariable String billerCode) {
+    return catalogService.getBiller(billerCode);
   }
 
   @Operation(

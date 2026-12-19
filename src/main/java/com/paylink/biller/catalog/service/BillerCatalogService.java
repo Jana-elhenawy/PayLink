@@ -46,30 +46,25 @@ public class BillerCatalogService {
   @Transactional(readOnly = true)
   public List<BillerCatalogResponse> listActive() {
     return billerRepository.findByActiveTrueOrderByBillerNameAsc().stream()
-        .map(
-            biller ->
-                new BillerCatalogResponse(
-                    biller.getBillerCode(),
-                    biller.getBillerName(),
-                    biller.getBillerType(),
-                    biller.getServices().stream()
-                        .filter(BillerServiceEntity::isActive)
-                        .map(this::toServiceResponse)
-                        .toList()))
+        .map(this::toBillerResponse)
         .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public List<BillerCatalogResponse> listAll() {
+    return billerRepository.findAll().stream().map(this::toBillerResponseAll).toList();
   }
 
   @Transactional(readOnly = true)
   public BillerCatalogResponse getActiveBiller(String billerCode) {
     BillerEntity biller = requireActiveBiller(normalize(billerCode));
-    return new BillerCatalogResponse(
-        biller.getBillerCode(),
-        biller.getBillerName(),
-        biller.getBillerType(),
-        biller.getServices().stream()
-            .filter(BillerServiceEntity::isActive)
-            .map(this::toServiceResponse)
-            .toList());
+    return toBillerResponse(biller);
+  }
+
+  @Transactional(readOnly = true)
+  public BillerCatalogResponse getBiller(String billerCode) {
+    BillerEntity biller = requireBiller(normalize(billerCode));
+    return toBillerResponseAll(biller);
   }
 
   @Transactional(readOnly = true)
@@ -307,10 +302,22 @@ public class BillerCatalogService {
         biller.getBillerCode(),
         biller.getBillerName(),
         biller.getBillerType(),
+        biller.getProviderCode(),
+        biller.isActive(),
         biller.getServices().stream()
             .filter(BillerServiceEntity::isActive)
             .map(this::toServiceResponse)
             .toList());
+  }
+
+  private BillerCatalogResponse toBillerResponseAll(BillerEntity biller) {
+    return new BillerCatalogResponse(
+        biller.getBillerCode(),
+        biller.getBillerName(),
+        biller.getBillerType(),
+        biller.getProviderCode(),
+        biller.isActive(),
+        biller.getServices().stream().map(this::toServiceResponse).toList());
   }
 
   private BillerServiceCatalogResponse toServiceResponse(BillerServiceEntity service) {
@@ -324,6 +331,7 @@ public class BillerCatalogService {
         splitFields(service.getRequiredFields()),
         service.getMinAmount(),
         service.getMaxAmount(),
-        service.isInquirySupported());
+        service.isInquirySupported(),
+        service.isActive());
   }
 }

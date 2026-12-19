@@ -3,7 +3,7 @@ package com.paylink.biller.catalog.dto;
 import java.math.BigDecimal;
 import java.util.List;
 
-/** Public catalog view of one active biller service. Never exposes provider credentials. */
+/** Catalog view of a biller service. Never exposes provider credentials. */
 public record BillerServiceCatalogResponse(
     String billerCode,
     String billerName,
@@ -14,4 +14,5 @@ public record BillerServiceCatalogResponse(
     List<String> requiredFields,
     BigDecimal minAmount,
     BigDecimal maxAmount,
-    boolean inquirySupported) {}
+    boolean inquirySupported,
+    boolean active) {}

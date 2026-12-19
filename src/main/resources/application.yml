@@ -9,6 +9,15 @@ spring:
     username: ${DB_USERNAME:sa}
     password: ${DB_PASSWORD:${SA_PASSWORD:}}
     driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+    hikari:
+      # Prevent stale/dead SQL Server connections from being handed out after restarts/network drops.
+      connection-timeout: 30000
+      validation-timeout: 5000
+      keepalive-time: 120000
+      max-lifetime: 540000
+      idle-timeout: 300000
+      minimum-idle: 2
+      maximum-pool-size: 10
 
   jpa:
     hibernate:
